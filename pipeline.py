@@ -62,6 +62,12 @@ import numpy as np
 import torch
 from PIL import Image
 
+# metrics.py prints Unicode (Δ, ≤, ⚠️) that crashes on Windows' default cp1252
+# console encoding. Force UTF-8 stdout/stderr regardless of platform locale.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 RESULTS_DIR   = Path("./results")
 WM_DIR        = RESULTS_DIR / "watermarked_images"
 GALLERY_DIR   = RESULTS_DIR / "gallery_images"
@@ -73,6 +79,8 @@ GAL_PROJ_PATH = RESULTS_DIR / "gallery_proj.npy"
 GAL_IDS_PATH  = RESULTS_DIR / "gallery_ids.npy"
 PROJ_PATH     = RESULTS_DIR / "projection.pkl"
 CONFIG_PATH   = RESULTS_DIR / "run_config.json"
+D_OUT = 256                                        # LatentSeal's message dimensionality
+DATA_DRIVEN_PROJECTIONS = {"pca", "dmsp", "dmsp_soft"}   # need >= D_OUT samples to fit full rank
 
 for d in (RESULTS_DIR, VECTORS_DIR, SCORES_DIR):
     os.makedirs(d, exist_ok=True)
@@ -107,6 +115,16 @@ def cmd_embed(args) -> None:
     from feature_extractors import get_feature_extractor
     from projections import get_projection
     import latseal as ls
+
+    # A new embed run invalidates every downstream artifact (attacked images,
+    # extracted vectors, scores all reference filenames from the PREVIOUS
+    # wm_metadata.json). Wipe results/ so stale files never silently linger
+    # and get picked up by a later `extract`/`attack` glob.
+    if not args.keep_results and RESULTS_DIR.exists():
+        import shutil
+        shutil.rmtree(RESULTS_DIR)
+    for d in (RESULTS_DIR, VECTORS_DIR, SCORES_DIR):
+        os.makedirs(d, exist_ok=True)
 
     random.seed(args.seed)
     np.random.seed(args.seed)
@@ -156,8 +174,30 @@ def cmd_embed(args) -> None:
         sys.exit("[embed] No faces detected at all — check dataset / extractor.")
 
     # --- fit projection -------------------------------------------------------
+    # PCA/DMSP-style projections need >= D_OUT samples to reach full rank (SVD of
+    # an (N, d_in) matrix caps at N components) — with too few, z_stored silently
+    # comes out lower-dimensional than D_OUT instead of erroring. Pad the FIT set
+    # (not the embed/gallery set) with extra, otherwise-unused identities.
     fit_embs = [v["emb"] for v in gallery.values()]
-    proj = get_projection(args.projection, d_in=extractor.dim, d_out=256)
+    if args.projection in DATA_DRIVEN_PROJECTIONS and len(fit_embs) < D_OUT:
+        unused_ids = [i for i in by_id.keys() if i not in gallery]
+        random.shuffle(unused_ids)
+        n_needed = D_OUT - len(fit_embs)
+        for identity in unused_ids[: n_needed * 2]:   # small buffer for detection failures
+            if len(fit_embs) >= D_OUT:
+                break
+            res = extractor.extract(by_id[identity][0])
+            if res is not None:
+                fit_embs.append(res[0])
+        if len(fit_embs) < D_OUT:
+            print(f"[embed] WARNING: only {len(fit_embs)} samples available to fit a "
+                  f"{args.projection} projection (need >= {D_OUT} for full rank). "
+                  f"z_stored will be rank-deficient ({len(fit_embs)}-D effective). "
+                  f"Use more identities (larger --n-ids pool or --dataset lfw) to fix this.")
+        else:
+            print(f"[embed] Augmented projection-fit set to {len(fit_embs)} samples "
+                  f"({len(fit_embs) - len(gallery)} extra identities beyond the embed set).")
+    proj = get_projection(args.projection, d_in=extractor.dim, d_out=D_OUT)
     proj.fit(torch.from_numpy(np.stack(fit_embs)))
     with open(PROJ_PATH, "wb") as f:
         pickle.dump(proj, f)
@@ -216,7 +256,7 @@ def cmd_embed(args) -> None:
             "projection": args.projection,
             "secret_key": args.secret_key,
             "power": args.power,
-            "d_out": 256,
+            "d_out": D_OUT,
         }, f, indent=2)
 
     print(f"[embed] Done. {len(wm_metadata)} watermarked images -> {WM_DIR}")
@@ -429,6 +469,8 @@ def build_parser() -> argparse.ArgumentParser:
     pe.add_argument("--secret-key", type=int, default=2024)
     pe.add_argument("--power", type=float, default=0.25)
     pe.add_argument("--seed", type=int, default=42)
+    pe.add_argument("--keep-results", action="store_true",
+                     help="don't wipe results/ first (default: fresh embed clears prior run's artifacts)")
     pe.set_defaults(func=cmd_embed)
 
     pa = sub.add_parser("attack", help="Stage 2: run one attack over the watermarked dataset")
