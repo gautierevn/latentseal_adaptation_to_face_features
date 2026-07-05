@@ -125,6 +125,16 @@ NOT imported by pipeline.py — they only read/write files under results/.
 | The decision metric / what "genuine vs. attacked" means numerically | `metrics.py` | Consumed by `pipeline.py compare`, `baseline.py compare_all` (synthetic study), and `generate_comparison_report.py` — a new metric added to `evaluate_all()`'s returned dict shows up in all three automatically. |
 | What the final write-up reports | `generate_comparison_report.py` | Reads `results/scores/<label>_{genuine,impostor}.npy` (written by `pipeline.py compare`) + `baseline.py.SOTA_BASELINES` for the literature comparison rows. |
 
+## Research experiments (`experiments/` + `docs/research/`)
+
+Ongoing research directions, each with a design doc and a runnable script that
+consumes the pipeline's `results/` artifacts (outputs land in `results/analysis/`):
+
+| Direction | Doc | Scripts |
+|---|---|---|
+| 1. LatentSeal as a noisy identity channel — capacity, and where re-ID is lost (projection vs channel) | `docs/research/direction1_channel_capacity.md` | `experiments/channel_capacity.py`, `experiments/learned_projection.py` |
+| 2. Protocol B (database-free detection) — benign-manipulation false-alarm surface | `docs/research/direction2_protocol_b_benign.md` | `experiments/protocol_b_benign.py` |
+
 ## Server-side attacks (heavy GPU)
 
 SimSwap and full-precision FLUX need more VRAM than a typical local GPU. After
