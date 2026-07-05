@@ -1,0 +1,28 @@
+# Core — needed for the synthetic study (main.py) and for feature_extractors.py /
+# projections.py / metrics.py in general.
+numpy
+scikit-learn        # sklearn.datasets.fetch_lfw_people (dataset download for pipeline.py embed --dataset lfw)
+pillow
+torch
+torchvision
+
+# LatentSeal itself (hosted on TestPyPI, not the main index).
+# Install separately, pinned once you've confirmed a working version:
+#   pip install -i https://test.pypi.org/simple/ latseal
+
+# Real-image pipeline (pipeline.py: embed / attack / extract / compare).
+opencv-python
+insightface          # ArcFace (buffalo_l) feature extractor
+onnxruntime          # CPU inference for insightface; use onnxruntime-gpu on CUDA machines
+huggingface_hub       # model downloads (inswapper_128.onnx, etc.)
+
+# Plotting (evaluate.py plots, generate_comparison_report.py, real_experiment plots).
+matplotlib
+
+# --- Optional, only needed for specific attacks in attacks.py -----------------
+# FLUX.1-dev diffusion inpainting attack (--attack flux):
+#   diffusers>=0.30.0
+#   transformers>=4.40.0
+#   accelerate>=0.28.0
+#   bitsandbytes>=0.43.0        # 4-bit quantization, local RTX/consumer GPUs
+# SimSwap attack: see create_server_bundle.py (server-only, auto-clones its own repo).

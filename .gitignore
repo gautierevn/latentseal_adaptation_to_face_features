@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Datasets — re-downloaded by pipeline.py (fetch_lfw_people) / real image dirs
+data/
+
+# Downloaded model weights / caches (onnx, HuggingFace) — re-downloaded on first use
+models/
+
+# Pipeline outputs — regenerate via pipeline.py (embed/attack/extract/compare)
+# and generate_comparison_report.py. Keep this ignored so cloning stays fast;
+# nothing here is hand-authored.
+results/
+server_bundle.zip
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local tool state
+.claude/
