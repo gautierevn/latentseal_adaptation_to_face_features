@@ -85,21 +85,45 @@ final report:
 python generate_comparison_report.py   # -> results/report/comparison_report.md + plots
 ```
 
-## Swapping methods
+## Code map: what talks to what, and what to edit
 
-**Face feature extractor** (point of comparison in stage 4, and what stage 1
-embeds): `--extractor arcface` (implemented) or `--extractor adaface`
-(registered extension point, currently raises `NotImplementedError` — see
-`feature_extractors.py` for what's needed to finish it). Add a new backbone by
-subclassing `BaseFeatureExtractor` and registering it in
-`FEATURE_EXTRACTORS`.
+`pipeline.py` is the only file that imports the others — the modules below it
+don't know about each other. That's what makes each one independently
+swappable: change one, and everything upstream/downstream of it in the
+`results/` on-disk contract keeps working unmodified.
 
-**Vector projection** (512-D face embedding → LatentSeal's 256-D unit
-hypersphere): `--projection {truncate, random_orth, half_sum, pca, dmsp,
-dmsp_soft}` — see `projections.py` for the tradeoffs of each (the synthetic
-study in `main.py --critique` and `evaluate.py` walks through why `pca` is
-currently the recommended default). Add a new method by subclassing
-`BaseProjection` and registering it in `PROJECTIONS`.
+```
+pipeline.py   (CLI: embed / attack / extract / compare)
+ │
+ ├─ embed    → feature_extractors.py  (ArcFace / AdaFace)         → 512-D face vector
+ │           → projections.py        (truncate/random_orth/      → 256-D unit vector
+ │                                     half_sum/pca/dmsp)
+ │           → latseal.embed()                                   → watermarked image
+ │
+ ├─ attack   → attacks.py             (Inswapper/FLUX/Proxy/      → attacked image
+ │                                     SimSwap-stub)
+ │
+ ├─ extract  → latseal.detect()                                  → extracted 256-D vector
+ │
+ ├─ compare  → projections.py (protocol=visible only, re-projects the
+ │             face currently in the image)
+ └─ compare  → metrics.py             (evaluate_all: TPR@FPR, pAUC,
+                                        EER, d-prime, Δcos...)
+
+create_server_bundle.py, generate_comparison_report.py: standalone scripts,
+NOT imported by pipeline.py — they only read/write files under results/.
+```
+
+**Quick lookup — "I want to change X, where do I edit?"**
+
+| Want to change... | Edit | Notes |
+|---|---|---|
+| The face-feature backbone (ArcFace → AdaFace, etc.) | `feature_extractors.py` | Subclass `BaseFeatureExtractor`, register in `FEATURE_EXTRACTORS`. `--extractor <name>` picks it up automatically in `embed` and in `compare --protocol visible`. `arcface` is implemented; `adaface` is a registered stub that raises `NotImplementedError` — see the class docstring for what's needed to finish it. Nothing else needs touching. |
+| How the 512-D face vector maps onto LatentSeal's 256-D sphere | `projections.py` | Subclass `BaseProjection`, register in `PROJECTIONS`. `--projection {truncate, random_orth, half_sum, pca, dmsp, dmsp_soft}` picks it up in `embed` (fit + save `projection.pkl`) and in `compare --protocol visible` (loads it back). `pca` is the current recommended default — see `projections.py`'s docstrings and `main.py --critique` for why. Shared with the synthetic study (`baseline.py`/`evaluate.py`) — changes here affect both. |
+| Which dataset gets embedded | `pipeline.py`: `_load_lfw` / `_load_image_dir` | Both just need to return `[(identity, PIL.Image), ...]`. Add a new loader + a new `--dataset` choice in `cmd_embed` to support e.g. CelebA-HQ; nothing downstream (`attack`/`extract`/`compare`) needs to know which dataset was used. |
+| An attack (add a new one, or tweak an existing one) | `attacks.py` (the attack class) + `pipeline.py`'s `cmd_attack` (one `elif` branch wiring it up) | **Gotcha:** `create_server_bundle.py` ships its own self-contained copy of the SimSwap/FLUX attack logic (the `SERVER_ATTACK_PY` string) for server-side runs — it does **not** import `attacks.py`, so a fix there must be mirrored manually if it also applies server-side. |
+| The decision metric / what "genuine vs. attacked" means numerically | `metrics.py` | Consumed by `pipeline.py compare`, `baseline.py compare_all` (synthetic study), and `generate_comparison_report.py` — a new metric added to `evaluate_all()`'s returned dict shows up in all three automatically. |
+| What the final write-up reports | `generate_comparison_report.py` | Reads `results/scores/<label>_{genuine,impostor}.npy` (written by `pipeline.py compare`) + `baseline.py.SOTA_BASELINES` for the literature comparison rows. |
 
 ## Server-side attacks (heavy GPU)
 
