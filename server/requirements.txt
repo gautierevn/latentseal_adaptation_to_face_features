@@ -12,8 +12,9 @@ torch
 torchvision
 insightface
 # NOTE: insightface pulls in CPU 'onnxruntime' as its own dependency, which
-# clobbers 'onnxruntime-gpu' (same python package dir). run_experiments.sh
-# detects the collision, uninstalls the CPU build and force-repairs the GPU one.
+# shares the python package dir with 'onnxruntime-gpu' and can shadow it.
+# run_experiments.sh checks the importable module actually has CUDA EP and
+# reinstalls the GPU build cleanly if not (then verifies, or aborts).
 onnxruntime-gpu
 huggingface_hub
 

@@ -56,15 +56,6 @@ source "$VENV_PATH/bin/activate"
 python -m pip install --quiet --upgrade pip
 python -m pip install --quiet -r server/requirements.txt
 
-# insightface pip-depends on CPU 'onnxruntime', which ships the SAME python
-# package as 'onnxruntime-gpu' and clobbers it, leaving a CPU-only install.
-# Keep only the GPU build: uninstall the CPU one, then repair the GPU files
-# its removal deleted (shared RECORD paths).
-if python -m pip show onnxruntime >/dev/null 2>&1 && python -m pip show onnxruntime-gpu >/dev/null 2>&1; then
-    echo "[setup] Removing CPU onnxruntime (conflicts with onnxruntime-gpu) and repairing the GPU build..."
-    python -m pip uninstall --quiet -y onnxruntime
-    python -m pip install --quiet --force-reinstall --no-deps onnxruntime-gpu
-fi
 
 # latseal: published on TestPyPI (not regular PyPI). A wheel dropped at
 # server/latseal-*.whl takes precedence; --extra-index-url keeps latseal's
@@ -89,6 +80,26 @@ if [ -z "${INSIGHTFACE_DEVICE:-}" ] && python -c "import torch, sys; sys.exit(0 
     export INSIGHTFACE_DEVICE=cuda
 fi
 echo "[setup] INSIGHTFACE_DEVICE=${INSIGHTFACE_DEVICE:-cpu}"
+
+# Capability check, not pip-metadata guesswork: the importable onnxruntime
+# must actually ship the CUDA provider. insightface pip-depends on CPU
+# 'onnxruntime', which shares the python package dir with 'onnxruntime-gpu'
+# and can shadow or clobber it — so if CUDA EP is missing, wipe both and
+# install the GPU build cleanly, then verify or die.
+if [ "${INSIGHTFACE_DEVICE:-cpu}" = "cuda" ]; then
+    ort_has_cuda='import onnxruntime, sys; sys.exit(0 if "CUDAExecutionProvider" in onnxruntime.get_available_providers() else 1)'
+    if ! python -c "$ort_has_cuda"; then
+        echo "[setup] Installed onnxruntime is the CPU build — replacing with onnxruntime-gpu..."
+        python -m pip uninstall --quiet -y onnxruntime onnxruntime-gpu
+        python -m pip install --quiet onnxruntime-gpu
+        python -c "import onnxruntime; print('[setup] onnxruntime', onnxruntime.__version__, 'providers:', onnxruntime.get_available_providers())"
+        python -c "$ort_has_cuda" || {
+            echo "[setup] ERROR: onnxruntime-gpu still lacks CUDAExecutionProvider"
+            echo "        (python/CUDA version mismatch?). Fix the env, or run with INSIGHTFACE_DEVICE=cpu."
+            exit 1
+        }
+    fi
+fi
 
 save_outputs () {   # $1 = glob under results/analysis to copy into $OUTDIR
     cp -f results/analysis/$1 "$OUTDIR"/ 2>/dev/null || true
