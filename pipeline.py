@@ -427,6 +427,15 @@ def cmd_compare(args) -> None:
     if args.protocol == "stored":
         with open(META_PATH) as f:
             stored = {m["filename"]: np.array(m["z_stored"], dtype=np.float32) for m in json.load(f)}
+        if stored and genuine_vecs:
+            d_stored = next(iter(stored.values())).shape[0]
+            d_ext = next(iter(genuine_vecs.values())).shape[0]
+            if d_stored != d_ext:
+                sys.exit(f"[compare] ERROR: wm_metadata.json holds {d_stored}-D z_stored vectors "
+                         f"but extracted vectors are {d_ext}-D. This means results/ contains "
+                         f"stale artifacts from an embed run with rank-deficient projections "
+                         f"(pre-basis-completion code). Re-run `pipeline.py embed` with the "
+                         f"current code — do not resume from attack/extract.")
         g_scores = _score_stored(genuine_vecs, stored)
         i_scores = _score_stored(impostor_vecs, stored) if impostor_vecs else []
 
