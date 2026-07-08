@@ -1,0 +1,22 @@
+# Server (Grid5000) requirements for server/run_experiments.sh
+# Installed into .venv by the script. GPU wheels: torch default linux wheel
+# ships CUDA 12; swap onnxruntime-gpu for onnxruntime if the node has no GPU.
+numpy
+scipy
+scikit-learn
+scikit-image
+Pillow
+opencv-python-headless
+tqdm
+torch
+torchvision
+insightface
+onnxruntime-gpu
+huggingface_hub
+
+# latseal (IMATAG) lives on TestPyPI, not regular PyPI, so it is not listed
+# here (pip would fail to find it on the default index). run_experiments.sh
+# installs it automatically via:
+#   pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ latseal
+# A wheel dropped at server/latseal-*.whl takes precedence over TestPyPI.
+# Without it, experiments 1-3 still run; experiment 4 is skipped with a message.

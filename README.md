@@ -134,6 +134,16 @@ consumes the pipeline's `results/` artifacts (outputs land in `results/analysis/
 |---|---|---|
 | 1. LatentSeal as a noisy identity channel — capacity, and where re-ID is lost (projection vs channel) | `docs/research/direction1_channel_capacity.md` | `experiments/channel_capacity.py`, `experiments/learned_projection.py` |
 | 2. Protocol B (database-free detection) — benign-manipulation false-alarm surface | `docs/research/direction2_protocol_b_benign.md` | `experiments/protocol_b_benign.py` |
+| 3. Geometric failure of landmark-referenced verifiers (LampMark/LIDMark) — the case for whole-image marks | `docs/research/direction3_landmark_geometric_failure.md` | `experiments/landmark_verifier_geometric.py`, `experiments/generate_swaps.py`, `experiments/exp3_fullscope_coco.py`; full 4-experiment server protocol: `server/run_experiments.sh` (see doc §Server protocol) |
+
+## Server experiments (Grid5000)
+
+`bash server/run_experiments.sh [all|1|2|3|4]` runs the direction-3 study end
+to end on a fresh clone (venv setup included): data checks, the landmark-
+failure experiments on CelebA, the full-scope COCO study, and the LatentSeal
+projection ablation. See `docs/research/direction3_landmark_geometric_failure.md`
+§Server protocol. `latseal` is auto-installed from TestPyPI (a wheel dropped
+in `server/` takes precedence); experiment 4 is skipped if neither works.
 
 ## Server-side attacks (heavy GPU)
 

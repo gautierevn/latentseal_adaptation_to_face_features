@@ -161,12 +161,19 @@ def cmd_embed(args) -> None:
             continue
         emb_g, bbox_g = res_g
         gallery[identity] = {"emb": emb_g, "img": imgs[0], "bbox": bbox_g}
-        for img_t in imgs[1 : 1 + args.imgs_per_id]:
-            res_t = extractor.extract(img_t)
-            if res_t is None:
-                continue
-            emb_t, bbox_t = res_t
-            test_pairs.append({"id": identity, "emb": emb_t, "img": img_t, "bbox": bbox_t})
+        if args.self_pairs:
+            # One-image-per-identity corpora (flat CelebA, COCO singles): the
+            # gallery image doubles as the watermarked test image. Genuine =
+            # untouched watermarked image, impostor = its attacked version, so
+            # detection metrics stay well-defined without a second photo.
+            test_pairs.append({"id": identity, "emb": emb_g, "img": imgs[0], "bbox": bbox_g})
+        else:
+            for img_t in imgs[1 : 1 + args.imgs_per_id]:
+                res_t = extractor.extract(img_t)
+                if res_t is None:
+                    continue
+                emb_t, bbox_t = res_t
+                test_pairs.append({"id": identity, "emb": emb_t, "img": img_t, "bbox": bbox_t})
 
     print(f"[embed] Gallery: {len(gallery)} identities. Test images: {len(test_pairs)}. "
           f"Skipped (no face): {skipped}.")
@@ -469,6 +476,9 @@ def build_parser() -> argparse.ArgumentParser:
     pe.add_argument("--secret-key", type=int, default=2024)
     pe.add_argument("--power", type=float, default=0.25)
     pe.add_argument("--seed", type=int, default=42)
+    pe.add_argument("--self-pairs", action="store_true",
+                     help="use each identity's gallery image itself as the test image "
+                          "(for one-image-per-identity corpora: flat CelebA, COCO singles)")
     pe.add_argument("--keep-results", action="store_true",
                      help="don't wipe results/ first (default: fresh embed clears prior run's artifacts)")
     pe.set_defaults(func=cmd_embed)
