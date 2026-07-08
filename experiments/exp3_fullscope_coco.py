@@ -141,6 +141,8 @@ def main() -> None:
     # ---- Pass 1: single-face filter ---------------------------------------
     print(f"[exp3] Pass 1: scanning {args.coco} for single-face images "
           f"(target {args.max_images})...")
+    if args.singles_out.is_dir():        # never mix singles from different runs/sources
+        shutil.rmtree(args.singles_out)
     args.singles_out.mkdir(parents=True, exist_ok=True)
     kept: list[dict] = []
     scanned = 0

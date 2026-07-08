@@ -31,7 +31,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."     # repo root
 
 CELEBA_DIR="${CELEBA_DIR:-/srv/storage/artishau1@storage3.rennes.grid5000.fr/pchaurand/Datasets/celeba}"
-COCO_DIR="${COCO_DIR:-/home/gevennou/BIG_storage/Paper2/coco_dataset/val2017}"
+# train2017 (118k images): val2017 only has 5k and tops out around ~1k
+# single-face keepers, too few for N_IMAGES >= 2000.
+# NOTE: an exported COCO_DIR in your shell overrides this default silently.
+COCO_DIR="${COCO_DIR:-/home/gevennou/BIG_storage/Paper2/coco_dataset/train2017}"
 N_IMAGES="${N_IMAGES:-200}"          # gallery size for exps 2 and 3
 SUBSET_N="${SUBSET_N:-400}"          # exp 4 CelebA subset (>=300: 256-D projections need full rank)
 PROJECTIONS="${PROJECTIONS:-pca dmsp random_orth truncate}"
