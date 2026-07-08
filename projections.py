@@ -42,6 +42,32 @@ import torch.nn.functional as F
 
 
 # ---------------------------------------------------------------------------
+# Rank-deficiency guard for the data-driven projections
+# ---------------------------------------------------------------------------
+
+def _complete_orthonormal(V: torch.Tensor, d_out: int, seed: int) -> torch.Tensor:
+    """
+    Complete an orthonormal column basis V (d_in, r) with r < d_out to exactly
+    d_out columns, using seeded random directions orthogonal to span(V).
+
+    With N < d_out fit samples, SVD can only produce N (or N-1 after mean
+    centering) principal directions. Rather than silently emitting
+    lower-dimensional projections (which poisons every downstream consumer
+    expecting d_out dims), the missing directions are filled with a random
+    orthonormal completion: data-supported components stay untouched, the
+    completed ones behave like a RandomOrthogonalProject restricted to the
+    subspace the gallery never observed. Deterministic given `seed`.
+    """
+    d_in, r = V.shape
+    gen = torch.Generator()
+    gen.manual_seed(seed)
+    R = torch.randn(d_in, d_out - r, generator=gen)
+    R -= V @ (V.T @ R)                        # remove components inside span(V)
+    Q, _ = torch.linalg.qr(R)                 # orthonormalise the remainder
+    return torch.cat([V, Q[:, : d_out - r]], dim=1)
+
+
+# ---------------------------------------------------------------------------
 # Base class
 # ---------------------------------------------------------------------------
 
@@ -194,7 +220,14 @@ class PCAProject(BaseProjection):
         x = F.normalize(embeddings.float(), dim=-1)
         x -= x.mean(dim=0, keepdim=True)
         _, _, Vt = torch.linalg.svd(x, full_matrices=False)
-        self._V = Vt[: self.d_out].T.contiguous()   # (d_in, d_out)
+        V = Vt[: self.d_out].T                       # (d_in, <= d_out)
+        if V.shape[1] < self.d_out:
+            print(f"[PCAProject] WARNING: only {V.shape[1]} data-driven components "
+                  f"from {x.shape[0]} fit samples; completing to {self.d_out} with "
+                  f"random orthonormal directions (quality degrades gracefully — "
+                  f"prefer >= {self.d_out} fit samples).")
+            V = _complete_orthonormal(V, self.d_out, seed=self.seed)
+        self._V = V.contiguous()                     # (d_in, d_out)
         self._fitted = True
         return self
 
@@ -293,8 +326,21 @@ class DistributionMatchedProject(BaseProjection):
         _, S, Vt = torch.linalg.svd(xc, full_matrices=False)
         # Keep top d_out directions
         self._mean = mu
-        self._V = Vt[: self.d_out].T.contiguous()       # (d_in, d_out)
-        self._sigma = S[: self.d_out] / math.sqrt(N - 1) + self.eps
+        V = Vt[: self.d_out].T                           # (d_in, <= d_out)
+        sigma = S[: self.d_out] / math.sqrt(max(N - 1, 1)) + self.eps
+        if V.shape[1] < self.d_out:
+            print(f"[DMSP] WARNING: only {V.shape[1]} data-driven components from "
+                  f"{N} fit samples; completing to {self.d_out} with random "
+                  f"orthonormal directions (quality degrades gracefully — prefer "
+                  f">= {self.d_out} fit samples).")
+            V = _complete_orthonormal(V, self.d_out, seed=self.seed)
+            # Completed dims have no measured variance; give them the mean fitted
+            # sigma so whitening treats them neutrally (near-zero sigma would blow
+            # random directions up to dominate the projection).
+            pad = torch.full((self.d_out - sigma.shape[0],), float(sigma.mean()))
+            sigma = torch.cat([sigma, pad])
+        self._V = V.contiguous()                         # (d_in, d_out)
+        self._sigma = sigma
         self._fitted = True
         return self
 
@@ -388,6 +434,23 @@ def _self_test(n: int = 1000, d_in: int = 512, d_out: int = 256) -> None:
 
         print(f"  [{name:12s}]  intra_cos={intra_vals.mean():.3f}  "
               f"cross_cos={cross.mean():.3f}  OK")
+
+    # Rank-deficient fit (N < d_out): data-driven projections must still emit
+    # d_out-dim unit vectors via random orthonormal completion.
+    small = gallery_t[: d_out // 2]             # e.g. 128 samples for d_out=256
+    for name in ("pca", "dmsp"):
+        proj = get_projection(name, d_in=d_in, d_out=d_out).fit(small)
+        z = proj(query)
+        assert z.shape == (ids, d_out), f"{name} rank-deficient: bad shape {z.shape}"
+        norms = z.norm(dim=-1)
+        assert torch.allclose(norms, torch.ones(ids), atol=1e-5), \
+            f"{name} rank-deficient: not unit-norm"
+        # basis must be orthonormal: V^T V = I
+        VtV = proj._V.T @ proj._V
+        assert torch.allclose(VtV, torch.eye(d_out), atol=1e-4), \
+            f"{name} rank-deficient: completed basis not orthonormal"
+        print(f"  [{name:12s}]  rank-deficient fit (N={len(small)}) -> "
+              f"{d_out}-D unit output, orthonormal basis  OK")
 
 
 if __name__ == "__main__":
