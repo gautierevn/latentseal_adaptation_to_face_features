@@ -43,14 +43,16 @@ STEP="${1:-all}"
 mkdir -p "$OUTDIR"
 
 # ---------------------------------------------------------------------------
-# Environment: self-contained venv
+# Environment: venv on BIG_storage (home quota is too small for torch+cuda)
 # ---------------------------------------------------------------------------
-if [ ! -d .venv ]; then
-    echo "[setup] Creating .venv and installing requirements (one-time)..."
-    python3 -m venv .venv
+VENV_PATH="${VENV_PATH:-/home/gevennou/BIG_storage/face_wat}"
+
+if [ ! -d "$VENV_PATH" ]; then
+    echo "[setup] Creating face_wat in BIG_storage and installing requirements (one-time)..."
+    python3 -m venv "$VENV_PATH"
 fi
 # shellcheck disable=SC1091
-source .venv/bin/activate
+source "$VENV_PATH/bin/activate"
 python -m pip install --quiet --upgrade pip
 python -m pip install --quiet -r server/requirements.txt
 
