@@ -81,19 +81,50 @@ def check_env() -> dict:
 
 
 def build_subset(src: Path, dst: Path, n: int) -> int:
-    """Symlink (fallback: copy) the first n images into a local working dir."""
-    files = sorted(p for p in src.rglob("*") if p.suffix.lower() in IMG_EXTS)[:n]
+    """Symlink (fallback: copy) n FACE-VERIFIED images into a local working dir.
+
+    Every image is screened with the same detector pipeline.py embed uses, so
+    all n subset images are guaranteed usable. Without this, a mount that
+    mixes aligned crops with wild photos/annotations can yield < 256
+    detectable faces out of n, which makes the 256-D data-driven projections
+    rank-deficient and poisons every downstream stage.
+    """
+    from insightface.app import FaceAnalysis
+    import cv2
+    import numpy as np
+    app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+    app.prepare(ctx_id=-1, det_size=(160, 160))
+
+    if dst.is_dir():                          # stale subsets may be unverified
+        shutil.rmtree(dst)
     dst.mkdir(parents=True, exist_ok=True)
-    made = 0
-    for f in files:
+
+    made = scanned = 0
+    for f in sorted(p for p in src.rglob("*") if p.suffix.lower() in IMG_EXTS):
+        if made >= n:
+            break
+        scanned += 1
+        try:
+            img = Image.open(f).convert("RGB")
+            bgr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+            if not app.get(bgr):
+                continue
+        except Exception:                     # noqa: BLE001  undecodable file
+            continue
         out = dst / f.name
-        if not out.exists():
-            try:
-                os.symlink(f.resolve(), out)
-            except OSError:
-                shutil.copy2(f, out)
+        try:
+            os.symlink(f.resolve(), out)
+        except OSError:
+            shutil.copy2(f, out)
         made += 1
-    print(f"[exp1] Subset: {made} images -> {dst}")
+        if made % 100 == 0:
+            print(f"[exp1]   ... {made}/{n} verified ({scanned} scanned)")
+    rate = made / scanned if scanned else 0.0
+    print(f"[exp1] Subset: {made} face-verified images -> {dst} "
+          f"({scanned} scanned, {rate:.0%} detection rate)")
+    if made < n:
+        print(f"[exp1] WARNING: source exhausted at {made} < {n} — if this is "
+              f"aligned CelebA something is wrong with the mount.")
     return made
 
 

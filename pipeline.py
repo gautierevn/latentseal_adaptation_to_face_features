@@ -197,10 +197,15 @@ def cmd_embed(args) -> None:
             if res is not None:
                 fit_embs.append(res[0])
         if len(fit_embs) < D_OUT:
-            print(f"[embed] WARNING: only {len(fit_embs)} samples available to fit a "
-                  f"{args.projection} projection (need >= {D_OUT} for full rank). "
-                  f"z_stored will be rank-deficient ({len(fit_embs)}-D effective). "
-                  f"Use more identities (larger --n-ids pool or --dataset lfw) to fix this.")
+            # Hard error, not a warning: a rank-deficient fit makes z_stored
+            # {len(fit_embs)}-D while extract returns 256-D, which crashes
+            # compare much later with an opaque shape mismatch — and every
+            # watermark embedded in between carries a broken payload.
+            sys.exit(f"[embed] ERROR: only {len(fit_embs)} face embeddings available to fit a "
+                     f"{args.projection} projection (need >= {D_OUT} for full rank), and no "
+                     f"unused identities left to pad with. Provide more images with detectable "
+                     f"faces (experiments/exp1_check_data.py --subset-n builds a face-verified "
+                     f"subset), or use a data-free projection (truncate/random_orth/half_sum).")
         else:
             print(f"[embed] Augmented projection-fit set to {len(fit_embs)} samples "
                   f"({len(fit_embs) - len(gallery)} extra identities beyond the embed set).")
