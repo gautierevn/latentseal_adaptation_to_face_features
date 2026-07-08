@@ -293,9 +293,8 @@ def cmd_attack(args) -> None:
 
     if args.attack == "inswapper":
         from attacks import InswapperAttack
-        from insightface.app import FaceAnalysis
-        face_app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-        face_app.prepare(ctx_id=-1, det_size=(160, 160))
+        from feature_extractors import get_face_analysis
+        face_app = get_face_analysis()
         atk = InswapperAttack()
 
         def run_one(img_wm, meta):

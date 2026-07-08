@@ -89,11 +89,10 @@ def build_subset(src: Path, dst: Path, n: int) -> int:
     detectable faces out of n, which makes the 256-D data-driven projections
     rank-deficient and poisons every downstream stage.
     """
-    from insightface.app import FaceAnalysis
+    from feature_extractors import get_face_analysis
     import cv2
     import numpy as np
-    app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-    app.prepare(ctx_id=-1, det_size=(160, 160))
+    app = get_face_analysis()
 
     if dst.is_dir():                          # stale subsets may be unverified
         shutil.rmtree(dst)

@@ -72,6 +72,14 @@ fi
 if python -c "import latseal" 2>/dev/null; then HAS_LATSEAL=1; else HAS_LATSEAL=0; fi
 [ "$HAS_LATSEAL" = 0 ] && echo "[setup] latseal NOT importable -> experiment 4 will be skipped (see server/requirements.txt)."
 
+# Face detection on GPU when available (5-10x faster; INSIGHTFACE_DEVICE=cpu
+# to force off). feature_extractors.get_face_analysis raises if cuda is
+# requested but onnxruntime cannot actually provide it — no silent fallback.
+if [ -z "${INSIGHTFACE_DEVICE:-}" ] && python -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)"; then
+    export INSIGHTFACE_DEVICE=cuda
+fi
+echo "[setup] INSIGHTFACE_DEVICE=${INSIGHTFACE_DEVICE:-cpu}"
+
 save_outputs () {   # $1 = glob under results/analysis to copy into $OUTDIR
     cp -f results/analysis/$1 "$OUTDIR"/ 2>/dev/null || true
 }

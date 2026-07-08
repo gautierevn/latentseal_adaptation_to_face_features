@@ -214,15 +214,14 @@ TRANSFORMS: dict = {
 
 
 # ---------------------------------------------------------------------------
-# Landmark extraction (InsightFace buffalo_l, 106-pt head; CPU per repo
-# convention — see feature_extractors.ArcFaceExtractor for why)
+# Landmark extraction (InsightFace buffalo_l, 106-pt head; device follows
+# INSIGHTFACE_DEVICE — see feature_extractors.get_face_analysis)
 # ---------------------------------------------------------------------------
 
 class LandmarkExtractor:
     def __init__(self, det_size=(160, 160)) -> None:
-        from insightface.app import FaceAnalysis
-        self.app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-        self.app.prepare(ctx_id=-1, det_size=det_size)
+        from feature_extractors import get_face_analysis
+        self.app = get_face_analysis(det_size)
 
     def landmarks(self, pil_img: Image.Image) -> np.ndarray | None:
         """(106, 2) float32 pixel coordinates of the largest face, or None."""

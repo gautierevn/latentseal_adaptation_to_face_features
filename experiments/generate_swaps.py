@@ -62,10 +62,9 @@ def main() -> None:
         sys.exit("[!] Need at least 2 images (every victim needs a donor).")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[*] Loading face models (CPU detector; swap on GPU if available)...")
-    from insightface.app import FaceAnalysis
-    face_app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-    face_app.prepare(ctx_id=-1, det_size=(160, 160))
+    print("[*] Loading face models (detector device: INSIGHTFACE_DEVICE)...")
+    from feature_extractors import get_face_analysis
+    face_app = get_face_analysis()
 
     if args.attack == "inswapper":
         from attacks import InswapperAttack

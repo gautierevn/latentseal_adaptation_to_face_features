@@ -28,10 +28,53 @@ Implemented
 """
 from __future__ import annotations
 
+import os
 from typing import Optional, Tuple
 
 import numpy as np
 from PIL import Image
+
+
+# ---------------------------------------------------------------------------
+# InsightFace session factory (shared by every FaceAnalysis user in the repo)
+# ---------------------------------------------------------------------------
+
+def get_face_analysis(det_size: Tuple[int, int] = (160, 160)):
+    """
+    Create a prepared insightface FaceAnalysis, device-controlled by the
+    INSIGHTFACE_DEVICE env var:
+
+      cpu  (default)  CPUExecutionProvider. Kept as default because on the
+                      Windows dev box onnxruntime-gpu makes InsightFace return
+                      CUDA tensors that its own postprocessing .numpy()-crashes on.
+      cuda            CUDAExecutionProvider — 5-10x faster detection on Linux
+                      servers with onnxruntime-gpu. VERIFIED after prepare():
+                      if onnxruntime silently created a CPU-only session
+                      (e.g. onnxruntime-gpu missing, CUDA libs not found),
+                      this raises instead of quietly running slow.
+    """
+    from insightface.app import FaceAnalysis
+
+    device = os.environ.get("INSIGHTFACE_DEVICE", "cpu").lower()
+    if device == "cuda":
+        providers, ctx_id = ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
+    elif device == "cpu":
+        providers, ctx_id = ["CPUExecutionProvider"], -1
+    else:
+        raise ValueError(f"INSIGHTFACE_DEVICE must be 'cpu' or 'cuda', got '{device}'")
+
+    app = FaceAnalysis(name="buffalo_l", providers=providers)
+    app.prepare(ctx_id=ctx_id, det_size=det_size)
+
+    if device == "cuda":
+        got = app.det_model.session.get_providers()
+        if "CUDAExecutionProvider" not in got:
+            raise RuntimeError(
+                f"INSIGHTFACE_DEVICE=cuda requested but the detection session runs on {got}. "
+                f"onnxruntime silently fell back to CPU — install onnxruntime-gpu / check "
+                f"CUDA libraries, or set INSIGHTFACE_DEVICE=cpu explicitly."
+            )
+    return app
 
 
 # ---------------------------------------------------------------------------
@@ -61,18 +104,14 @@ class ArcFaceExtractor(BaseFeatureExtractor):
     InsightFace buffalo_l ArcFace embeddings (512-D, unit-norm).
 
     Downloads ~400 MB to ~/.insightface/models/ on first use.
-    Runs on CPU by default: onnxruntime-gpu makes InsightFace return CUDA
-    tensors internally that its own postprocessing then calls .numpy() on,
-    which crashes detection. LatentSeal (PyTorch) can still use the GPU
-    independently; ArcFace on CPU is fast enough for dataset-scale runs.
+    Device follows INSIGHTFACE_DEVICE (see get_face_analysis): cpu by default,
+    cuda on servers for 5-10x faster detection.
     """
 
     dim = 512
 
     def __init__(self, det_size: Tuple[int, int] = (160, 160)) -> None:
-        from insightface.app import FaceAnalysis
-        self.app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-        self.app.prepare(ctx_id=-1, det_size=det_size)
+        self.app = get_face_analysis(det_size)
 
     def extract(self, pil_img: Image.Image) -> Optional[Tuple[np.ndarray, Tuple[int, int, int, int]]]:
         import cv2

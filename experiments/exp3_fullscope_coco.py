@@ -91,10 +91,9 @@ DEGRADATIONS = {
 
 class FullSceneDetector:
     def __init__(self) -> None:
-        from insightface.app import FaceAnalysis
+        from feature_extractors import get_face_analysis
         # 640x640 det size: full scenes, unlike the (160,160) used on crops
-        self.app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-        self.app.prepare(ctx_id=-1, det_size=(640, 640))
+        self.app = get_face_analysis(det_size=(640, 640))
 
     def detect(self, pil_img: Image.Image) -> list:
         import cv2
