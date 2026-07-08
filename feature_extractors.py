@@ -57,6 +57,11 @@ def get_face_analysis(det_size: Tuple[int, int] = (160, 160)):
 
     device = os.environ.get("INSIGHTFACE_DEVICE", "cpu").lower()
     if device == "cuda":
+        # torch._load_global_deps() preloads the pip-bundled CUDA/cuDNN shared
+        # libraries at import; onnxruntime's CUDA provider then resolves them
+        # from the process instead of requiring a system-wide CUDA install.
+        # Without this, ORT dlopen fails and the guard below fires.
+        import torch  # noqa: F401
         providers, ctx_id = ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
     elif device == "cpu":
         providers, ctx_id = ["CPUExecutionProvider"], -1

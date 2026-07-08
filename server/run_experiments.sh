@@ -56,6 +56,16 @@ source "$VENV_PATH/bin/activate"
 python -m pip install --quiet --upgrade pip
 python -m pip install --quiet -r server/requirements.txt
 
+# insightface pip-depends on CPU 'onnxruntime', which ships the SAME python
+# package as 'onnxruntime-gpu' and clobbers it, leaving a CPU-only install.
+# Keep only the GPU build: uninstall the CPU one, then repair the GPU files
+# its removal deleted (shared RECORD paths).
+if python -m pip show onnxruntime >/dev/null 2>&1 && python -m pip show onnxruntime-gpu >/dev/null 2>&1; then
+    echo "[setup] Removing CPU onnxruntime (conflicts with onnxruntime-gpu) and repairing the GPU build..."
+    python -m pip uninstall --quiet -y onnxruntime
+    python -m pip install --quiet --force-reinstall --no-deps onnxruntime-gpu
+fi
+
 # latseal: published on TestPyPI (not regular PyPI). A wheel dropped at
 # server/latseal-*.whl takes precedence; --extra-index-url keeps latseal's
 # own dependencies resolving from regular PyPI.
