@@ -40,6 +40,10 @@ Gaps, roughly by severity — each is a potential differentiator for this repo:
    to image width/height, so any benign **crop** desynchronizes the coordinate
    frame → every cropped-but-authentic image flags as fake. Social-media
    auto-crop makes this a deployment blocker, not an edge case.
+   Confirmed at code level 2026-07-08 (`model/distortions.py` has zero
+   geometric ops) and quantified in
+   `docs/research/direction3_landmark_geometric_failure.md` +
+   `experiments/landmark_verifier_geometric.py`.
 2. **No false-positive story for unwatermarked images.** Eval only compares
    manipulated-watermarked vs. benign-watermarked. A never-watermarked photo
    decodes to garbage landmarks → large AED → "fake". No watermark-presence
@@ -178,6 +182,11 @@ from arXiv HTML.
    color only — no crop, rotation, or affine. Landmark coordinates are
    frame-normalized, so a benign crop changes the recomputed watermark →
    false positive. Untested and structural.
+   Confirmed at code level 2026-07-08 (`model/common_manipulations.py` has no
+   frame-changing op; README confirms 106-pt Face++ paid-API landmarks with
+   watermarks shipped as precomputed `.npy` — the repo cannot even recompute
+   a watermark for a new image). Quantified in
+   `docs/research/direction3_landmark_geometric_failure.md`.
 2. **Detection surface limited to landmark-moving edits.** Texture-only
    manipulations (retouching, skin/age edits, inpainting off the landmark
    hull) leave the recomputed watermark unchanged → invisible. Authors
