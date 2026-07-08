@@ -34,7 +34,7 @@ Run:
     python experiments/landmark_verifier_geometric.py --dataset celeba --only crop_ig_4to5,rotate_2deg
 
 Scaling notes: landmark detection is CPU (~0.1 s/face); total detections =
-n_images x (1 + n_transforms), so 1000 images x 11 transforms ~= 20-30 min.
+n_images x (1 + n_transforms), so 1000 images x 27 transforms ~= 45-90 min.
 Images are held in RAM (~200 KB each at 256x256); a few thousand is fine.
 Use --only to shard transforms across parallel shells (results JSONs are
 per-run; merge by transform name).
@@ -52,7 +52,7 @@ from pathlib import Path
 warnings.filterwarnings("ignore", category=FutureWarning)   # insightface/skimage noise
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent.parent))   # repo root
 
@@ -127,13 +127,71 @@ def _pad_top(img: Image.Image, px: int) -> Image.Image:
     return ImageOps.expand(img, border=(0, px, 0, 0), fill=(245, 245, 245))
 
 
+def _gnoise(img: Image.Image, sigma: float) -> Image.Image:
+    """Additive Gaussian noise on 0-255 values; fixed seed -> deterministic."""
+    rng = np.random.default_rng(0)
+    arr = np.asarray(img, dtype=np.float32) + rng.normal(0.0, sigma, np.asarray(img).shape)
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+def _hue_shift(img: Image.Image, factor: float) -> Image.Image:
+    """Hue rotation by `factor` turns (torchvision convention, [-0.5, 0.5])."""
+    shift = round(factor * 255) % 256
+    hsv = np.array(img.convert("HSV"), dtype=np.uint8)
+    hsv[..., 0] = ((hsv[..., 0].astype(np.int16) + shift) % 256).astype(np.uint8)
+    return Image.fromarray(hsv, "HSV").convert("RGB")
+
+
+# fixed inward corner displacements (fractions of the torchvision
+# RandomPerspective half-range d*w/2, d*h/2) - one deterministic pattern
+# instead of per-call randomness: TL, TR, BR, BL
+_PERSP_PATTERN = ((0.9, 0.7), (0.6, 0.9), (0.8, 0.5), (0.5, 0.8))
+
+
+def _perspective(img: Image.Image, d: float) -> Image.Image:
+    """Perspective warp at distortion scale d (torchvision-comparable)."""
+    w, h = img.size
+    src = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]        # input corners
+    (a, b), (c, e), (f, g), (i, j) = _PERSP_PATTERN
+    dst = [(a * d * w / 2,      b * d * h / 2),
+           (w - c * d * w / 2,  e * d * h / 2),
+           (w - f * d * w / 2,  h - g * d * h / 2),
+           (i * d * w / 2,      h - j * d * h / 2)]        # where corners land
+    # PIL PERSPECTIVE maps each OUTPUT pixel to an input position via the
+    # 8 coefficients; solve the exact 8x8 system output-quad -> input-quad.
+    A, rhs = [], []
+    for (x, y), (u, v) in zip(dst, src):
+        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y]); rhs.append(u)
+        A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); rhs.append(v)
+    coeffs = np.linalg.solve(np.array(A, dtype=np.float64),
+                             np.array(rhs, dtype=np.float64))
+    return img.transform((w, h), Image.PERSPECTIVE, coeffs.tolist(),
+                         Image.BICUBIC, fillcolor=(0, 0, 0))
+
+
 # name -> (fn, is_geometric)
+# The suite mirrors the LatentSeal paper's robustness table (PixMo-Cap, Table 2)
+# where it applies, so "LatentSeal survives op X" and "the landmark verifier
+# false-positives on op X" are measured on the same operations.
 TRANSFORMS: dict = {
     # controls: frame-preserving, i.e. the papers' own robustness envelope
+    # (LampMark's benign pool includes noise/blur/color/JPEG; LIDMark's is
+    # blur/JPEG/resize only)
     "identity":       (lambda im: im,                          False),
     "jpeg_q50":       (lambda im: _jpeg(im, 50),               False),
+    "jpeg_q40":       (lambda im: _jpeg(im, 40),               False),
     "blur_r2":        (lambda im: im.filter(ImageFilter.GaussianBlur(radius=2)), False),
+    "gblur_5":        (lambda im: im.filter(ImageFilter.GaussianBlur(radius=5)), False),
+    "gnoise_10":      (lambda im: _gnoise(im, 10.0),           False),
     "resize_050":     (lambda im: _resize_roundtrip(im, 0.50), False),
+    "bright_05":      (lambda im: ImageEnhance.Brightness(im).enhance(0.5), False),
+    "bright_15":      (lambda im: ImageEnhance.Brightness(im).enhance(1.5), False),
+    "contrast_05":    (lambda im: ImageEnhance.Contrast(im).enhance(0.5),   False),
+    "contrast_15":    (lambda im: ImageEnhance.Contrast(im).enhance(1.5),   False),
+    "sat_05":         (lambda im: ImageEnhance.Color(im).enhance(0.5),      False),
+    "sat_15":         (lambda im: ImageEnhance.Color(im).enhance(1.5),      False),
+    "hue_01":         (lambda im: _hue_shift(im, 0.1),          False),
+    "hue_m01":        (lambda im: _hue_shift(im, -0.1),         False),
     # geometric: realistic frame-changing ops absent from both distortion pools
     "crop_sliver_5":  (lambda im: _crop_sliver_right(im, 0.05), True),
     "crop_center_90": (lambda im: _center_crop(im, 0.90),       True),
@@ -141,6 +199,16 @@ TRANSFORMS: dict = {
     "crop_16to9":     (lambda im: _aspect_crop(im, 16, 9),      True),
     "rotate_2deg":    (lambda im: _rotate(im, 2.0),             True),
     "rotate_4deg":    (lambda im: _rotate(im, 4.0),             True),
+    "rotate_5deg":    (lambda im: _rotate(im, 5.0),             True),
+    "rotate_10deg":   (lambda im: _rotate(im, 10.0),            True),
+    # exact 90-deg transpose (EXIF-orientation loss), no resampling
+    "rotate_90deg":   (lambda im: im.transpose(Image.ROTATE_90), True),
+    # hflip: mirrored coordinates AND semantic left/right landmark swap;
+    # neither method's pool contains flips, and a pointwise template
+    # comparison (what both verifiers do) has no unflip handling
+    "hflip":          (lambda im: ImageOps.mirror(im),          True),
+    "persp_03":       (lambda im: _perspective(im, 0.3),        True),
+    "persp_05":       (lambda im: _perspective(im, 0.5),        True),
     "pad_ui_24px":    (lambda im: _pad_top(im, 24),             True),
 }
 

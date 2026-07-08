@@ -165,12 +165,16 @@ best-case decoder (perfect payload recovery under every transform):
    statistic), detect 106 landmarks with InsightFace buffalo_l
    (`landmark_2d_106` — the same 106-point scheme as LampMark's Face++
    source; already a repo dependency). Freeze them as the embedded template.
-2. Apply a transform suite: non-geometric **controls** (JPEG 50, blur r2,
-   down-up resize 50% — reproducing what the papers test) and **realistic
-   geometric ops** (5% sliver crop, 90% center crop, Instagram 4:5,
-   16:9 thumbnail, 2° and 4° rotation, 24 px UI-chrome padding), each
-   followed by a resize back to the verifier frame, mimicking both
-   pipelines' fixed-size input.
+2. Apply a transform suite aligned with the LatentSeal paper's robustness
+   table, so "LatentSeal survives op X" and "the landmark verifier
+   false-positives on op X" are measured on the same operations:
+   non-geometric **controls** (JPEG 50/40, Gaussian blur r2/r5, Gaussian
+   noise σ10, down-up resize 50%, brightness/contrast/saturation 0.5 & 1.5,
+   hue ±0.1 — the papers' own benign envelope) and **realistic geometric
+   ops** (5% sliver crop, 90% center crop, Instagram 4:5, 16:9 thumbnail,
+   rotation 2/4/5/10/90°, horizontal flip, perspective 0.3/0.5, 24 px
+   UI-chrome padding), each followed by a resize back to the verifier
+   frame, mimicking both pipelines' fixed-size input.
 3. Re-detect landmarks and compute both verifier statistics:
    - **LIDMark**: AED in px vs the frozen template; flag rate against the
      paper's 3.24 px threshold.
