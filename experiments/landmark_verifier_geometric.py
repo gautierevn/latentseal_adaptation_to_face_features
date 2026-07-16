@@ -64,11 +64,15 @@ RESULTS_DIR  = Path("./results")
 WM_DIR       = RESULTS_DIR / "watermarked_images"
 ANALYSIS_DIR = RESULTS_DIR / "analysis"
 
-# --dataset shorthands -> directories produced by download_datasets.py
+# --dataset shorthands -> directories produced by download_datasets.py.
+# DATA_DIR env var relocates the base (e.g. BIG_storage on the server),
+# matching download_datasets.py --data-dir / $DATA_DIR.
+import os as _os
+_DATA_DIR = Path(_os.environ.get("DATA_DIR", "./data"))
 DATASET_DIRS = {
     "wm":     WM_DIR,
-    "lfw":    Path("./data/lfw_home/lfw_funneled"),
-    "celeba": Path("./data/celeba/img_align_celeba"),
+    "lfw":    _DATA_DIR / "lfw_home" / "lfw_funneled",
+    "celeba": _DATA_DIR / "celeba" / "img_align_celeba",
 }
 
 LIDMARK_AED_THRESHOLD_PX = 3.24   # paper threshold @ 256x256 (resolution-specific)

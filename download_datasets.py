@@ -10,7 +10,17 @@ experiments/ scripts.
     python download_datasets.py celeba --by-id           # + per-identity folders
     python download_datasets.py all
 
-What lands where (all under ./data, same tree pipeline.py already uses):
+The base directory is ./data by default; override it with --data-dir or the
+DATA_DIR env var (e.g. on the server, where datasets live on BIG_storage):
+
+    python download_datasets.py celeba --data-dir /home/gevennou/BIG_storage
+    DATA_DIR=/home/gevennou/BIG_storage python download_datasets.py celeba
+
+Datasets land in <data-dir>/<dataset_name>/. The experiments' DATASET_DIRS
+honor the same DATA_DIR env var, so exporting it once points both the
+download and the consumers at the same tree.
+
+What lands where (all under the base dir, same tree pipeline.py already uses):
 
     lfw     data/lfw_home/lfw_funneled/<Person>/*.jpg   (~13k imgs, 5.7k ids)
             Downloaded via sklearn — the exact same call/cache pipeline.py's
@@ -47,7 +57,7 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-DATA_DIR   = Path("./data")
+DATA_DIR   = Path(os.environ.get("DATA_DIR", "./data"))
 CELEBA_DIR = DATA_DIR / "celeba"
 
 # Official CelebA Google Drive file ids (same ones torchvision.datasets.CelebA
@@ -64,7 +74,7 @@ IMG_EXTS = {".jpg", ".jpeg", ".png"}
 
 def download_lfw() -> None:
     from sklearn.datasets import fetch_lfw_people
-    print("[lfw] Fetching via sklearn into ./data (one-time ~200 MB download)...")
+    print(f"[lfw] Fetching via sklearn into {DATA_DIR} (one-time ~200 MB download)...")
     # Same call family as pipeline._load_lfw -> shares the sklearn cache.
     fetch_lfw_people(min_faces_per_person=2, color=True, resize=1.0,
                      data_home=str(DATA_DIR))
@@ -216,13 +226,24 @@ def download_celeba(limit: int | None, by_id: bool) -> None:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Fetch LFW / CelebA into ./data")
+    global DATA_DIR, CELEBA_DIR
+    ap = argparse.ArgumentParser(
+        description="Fetch LFW / CelebA into <data-dir> (default ./data)")
     ap.add_argument("dataset", choices=["lfw", "celeba", "all"])
+    ap.add_argument("--data-dir", type=Path, default=None,
+                    help="base directory for datasets, e.g. "
+                         "/home/gevennou/BIG_storage (default: $DATA_DIR "
+                         "or ./data); datasets land in <data-dir>/<name>/")
     ap.add_argument("--limit", type=int, default=None,
                     help="celeba: materialize only the first N images")
     ap.add_argument("--by-id", action="store_true",
-                    help="celeba: also build data/celeba/by_id/<identity>/ folders")
+                    help="celeba: also build <data-dir>/celeba/by_id/<identity>/ folders")
     args = ap.parse_args()
+
+    if args.data_dir is not None:
+        DATA_DIR = args.data_dir
+        CELEBA_DIR = DATA_DIR / "celeba"
+    print(f"[data] base directory: {DATA_DIR.resolve()}")
 
     if args.dataset in ("lfw", "all"):
         download_lfw()

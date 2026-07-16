@@ -21,7 +21,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CELEBA_N="${CELEBA_N:-2000}"
-CELEBA_DIR="${CELEBA_DIR:-./data/celeba/img_align_celeba}"
+# DATA_DIR relocates the dataset base (download_datasets.py and the
+# experiments' DATASET_DIRS both honor it), e.g. DATA_DIR=/home/gevennou/BIG_storage
+CELEBA_DIR="${CELEBA_DIR:-${DATA_DIR:-./data}/celeba/img_align_celeba}"
 OUTDIR="${OUTDIR:-./server_outputs}"
 STEP="${1:-all}"
 
