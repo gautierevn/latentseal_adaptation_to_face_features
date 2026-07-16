@@ -21,9 +21,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CELEBA_N="${CELEBA_N:-2000}"
-# DATA_DIR relocates the dataset base (download_datasets.py and the
-# experiments' DATASET_DIRS both honor it), e.g. DATA_DIR=/home/gevennou/BIG_storage
-CELEBA_DIR="${CELEBA_DIR:-${DATA_DIR:-./data}/celeba/img_align_celeba}"
+# Same CelebA location as run_experiments.sh (Grid5000 storage). Override
+# with CELEBA_DIR, or DATA_DIR for a download_datasets.py-managed tree.
+CELEBA_DIR="${CELEBA_DIR:-/srv/storage/artishau1@storage3.rennes.grid5000.fr/pchaurand/Datasets/celeba}"
+if [ ! -d "$CELEBA_DIR" ] && [ -d "${DATA_DIR:-./data}/celeba/img_align_celeba" ]; then
+    CELEBA_DIR="${DATA_DIR:-./data}/celeba/img_align_celeba"
+fi
 OUTDIR="${OUTDIR:-./server_outputs}"
 STEP="${1:-all}"
 
@@ -65,11 +68,14 @@ save_outputs () {
 
 run_detrob () {
     if [ ! -d "$CELEBA_DIR" ]; then
-        echo "[detrob] $CELEBA_DIR missing — run: python download_datasets.py celeba"
+        echo "[detrob] no CelebA at $CELEBA_DIR — set CELEBA_DIR, or run:"
+        echo "         python download_datasets.py celeba [--data-dir ...]"
         exit 1
     fi
+    echo "[detrob] CelebA: $CELEBA_DIR"
     python experiments/detector_robustness.py \
-        --dataset celeba --max-images "$CELEBA_N" --tag "celeba${CELEBA_N}"
+        --dataset dir --image-dir "$CELEBA_DIR" \
+        --max-images "$CELEBA_N" --tag "celeba${CELEBA_N}"
     save_outputs "detector_robustness_celeba${CELEBA_N}.json"
 }
 
