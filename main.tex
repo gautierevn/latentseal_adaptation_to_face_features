@@ -35,7 +35,10 @@ recovery, we isolate the verifier-side statistic and find it is
 are flagged as tampered on up to $100\%$ of authentic images, while a
 genuine face swap---which preserves pose by design---passes $97.7\%$ of the
 time, collapsing separability from $\mathrm{AUC}=0.898$ to $0.507$.
-Moreover, the assumed operating point does not exist in the wild: on
+The verifier moreover inherits its landmark detector's noise---LIDMark's
+own FAN-68 flags $78\%$ of authentic $32$~px faces, while $95\%$ of faces
+in the wild are smaller than the $128$~px minimum these methods operate
+at---and the assumed operating point does not exist in deployment: on
 full-scope photographs the face occupies a median $2.5\%$ of the image, and
 ordinary JPEG compression alone shifts the detector-derived crop frame past
 the published tamper threshold on up to a third of unedited images. We argue
@@ -90,12 +93,15 @@ methodology that isolates the verifier-side decision statistic of
 landmark-referenced watermarks by granting them a best-case decoder, and
 show the statistic is inverted by realistic geometry: it flags benign edits
 on $\sim\!100\%$ of authentic images while passing $97.7\%$ of genuine face
-swaps (Sec.~\ref{sec:lgw}). (ii)~We quantify, on full-scope photographs,
-that the operating point these methods assume does not exist in the wild
-(Sec.~\ref{sec:lgw-exp3}). (iii)~We show that binding a robust
-\emph{whole-image} watermark carrying a projected face-identity vector to
-the face visible at verification time is the only protocol among those
-tested that detects swaps at full scope, and we chart its benign
+swaps (Sec.~\ref{sec:lgw}). (ii)~We quantify two further unexamined
+dependencies: the landmark detector itself---LIDMark's own FAN-68 spends
+half its tamper budget on ordinary JPEG and collapses on the small faces
+that dominate real photographs (Sec.~\ref{sec:lgw-detrob})---and the
+detector-derived crop frame, which cannot be reliably reconstructed at
+verification time (Sec.~\ref{sec:lgw-exp3}). (iii)~We show that binding a
+robust \emph{whole-image} watermark carrying a projected face-identity
+vector to the face visible at verification time is the only protocol among
+those tested that detects swaps at full scope, and we chart its benign
 false-alarm surface (Sec.~\ref{sec:binding}).
 
 \section{Landmark-Referenced Watermarks}
@@ -212,13 +218,63 @@ negative class. The statistic answers ``this is not the original version of
 the image,'' not ``the face was altered''---a distinction the reported
 payload bit-error rate never tests.
 
-Two secondary observations qualify the picture. At $n{=}2{,}000$, a
+One secondary observation qualifies the picture: at $n{=}2{,}000$, a
 $2^\circ$ rotation sits below threshold ($1.70$~px); the geometric failure
-begins at $\gtrsim 4^\circ$ and at any crop. Heavy Gaussian blur (radius 5)
-also crosses the threshold ($6.64$~px, $89.6\%$ flagged): this is
-landmark-\emph{detector} noise rather than a frame change, and constitutes a
-second, independent fragility of the same design---the verifier inherits
-every failure mode of the off-the-shelf detector it depends on.
+begins at $\gtrsim 4^\circ$ and at any crop.
+
+\subsection{The verifier inherits its detector's noise}
+\label{sec:lgw-detrob}
+
+The coordinate frame is not the only unexamined dependency: the verifier
+compares against landmarks from an off-the-shelf detector, and therefore
+inherits that detector's noise. We isolate it by holding the frame fixed
+(every transform below is frame-preserving, so any displacement is pure
+detector jitter) and measuring both a $106$-point detector (InsightFace,
+the scheme LampMark's Face++ source uses) and FAN-68---\emph{the detector
+LIDMark itself builds its template from}---over $1{,}000$ CelebA faces
+(Table~\ref{tab:lgw-detrob}).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{InsightFace-106} & \multicolumn{2}{c}{FAN-68 (LIDMark's)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Condition & $\aed$ & Flag & $\aed$ & Flag \\
+\midrule
+JPEG $q{=}50$        & 0.29 & 0.0\%  & 1.38 & 0.2\% \\
+Gauss.\ noise $\sigma{=}10$ & 0.48 & 0.1\% & 1.70 & 0.8\% \\
+Blur (radius 2)      & 1.24 & 1.5\%  & 2.21 & 1.6\% \\
+Blur (radius 5)      & 6.61 & 89.9\% & 61.6 & 99.0\% \\
+\midrule
+Face at 64\,px       & 0.96 & 0.4\%  & 2.25 & 1.9\% \\
+Face at 48\,px       & 1.70 & 4.6\%  & 2.97 & 15.2\% \\
+Face at 32\,px       & 3.49 & 42.5\% & 14.5 & 78.3\% \\
+\bottomrule
+\end{tabular}
+\caption{Detector-only displacement (px @ $256{\times}256$) and flag rate
+vs.\ the $3.24$~px threshold, frame held fixed, $n{=}1{,}000$ CelebA faces.
+Top: frame-preserving degradations. Bottom: the face down/up-sampled so it
+effectively occupies $s$~px. LIDMark's own detector (FAN-68) is $3$--$5\times$
+noisier than the $106$-point alternative throughout, spends nearly half the
+tamper budget on ordinary JPEG, and collapses on small faces.}
+\label{tab:lgw-detrob}
+\end{table}
+
+Two facts stand out. First, FAN-68 consumes $1.2$--$1.7$~px of the
+$3.24$~px budget under ordinary compression and noise, and heavy blur
+alone flags $99\%$ of authentic images---a false-alarm surface entirely
+distinct from the geometric one. Second, the statistic degrades sharply
+with face scale: at an effective $48$~px face, FAN-68 already flags
+$15.2\%$ of authentic faces, and at $32$~px, $78.3\%$. Face scale is not a
+corner case: over the $196{,}106$ ground-truth faces of WIDER
+FACE~\cite{widerface}, the median face is $20$~px tall and $95\%$ are
+smaller than $128$~px---the \emph{minimum} resolution either method
+operates at; even taking only the largest face per image, the median is
+$108$~px and $57\%$ fall below $128$~px. The regime these verifiers are
+built for describes at most a twentieth of faces in the wild, and their
+decision statistic is unreliable precisely in the majority regime.
 
 \subsection{The assumed operating point does not exist in the wild}
 \label{sec:lgw-exp3}
@@ -260,7 +316,10 @@ $2.5\%$} of the image area in these photographs (90th percentile $12.9\%$),
 so a face-crop watermark protects a small fraction of the asset; and the
 coordinate frame it depends on cannot be reliably reconstructed at
 verification time---JPEG $q{=}50$ alone pushes $28\%$ of authentic images
-past threshold, with a further $5.8\%$ detector failures.
+past threshold, with a further $5.8\%$ detector failures. The full study
+replicates on COCO val2017 ($n{=}341$: median face area $2.4\%$, $29.7\%$
+past threshold at JPEG $q{=}50$), so the numbers are not an artifact of
+one split.
 
 \section{Whole-Image Identity Binding}
 \label{sec:binding}
@@ -382,21 +441,43 @@ most transforms, with heavy blur and aggressive JPEG as named limitations.}
 \label{tab:lgw-protb}
 \end{table}
 
+\subsection{Local embedding leaves a localizable footprint}
+\label{sec:binding-footprint}
+
+Fixed-resolution crop watermarks carry one further structural cost at full
+scope: deployment must crop the face, process it at $128$/$256$~px, and
+paste it back. Over the $341$ single-face COCO images, a blind
+block-energy statistic (high-pass residual energy per $16$~px block, no
+original and no weights) ranks blocks inside the face square with AUC
+$0.548$ after the paste pipeline \emph{with no watermark at all}, versus
+$0.593$ on the untouched image and \emph{exactly} $0.593$ for a
+whole-image embedding calibrated to $44$/$42$~dB PSNR---and the gap widens
+under JPEG re-encoding. The watermark itself is not the leak (at matched
+PSNR it slightly \emph{fills} the deficit); the resampling footprint of
+the crop pipeline is, independent of embedder quality. The signal is
+modest, but it marks the protected region: an adversary who can localize
+the mark can crop it out or regenerate the $\sim\!2.5\%$ of pixels it
+occupies, whereas a whole-image embedding offers no such target---and
+concentrates none of its distortion budget on the face.
+
 \subsection{Scope and caveats}
 \label{sec:caveats}
 
-InsightFace \texttt{buffalo\_l} 106-point landmarks stand in for the FAN-68
-(LIDMark) and Face++~106 (LampMark) detectors; the quantity measured is
-verifier-side geometric displacement, and the decoder is granted perfect
-payload recovery, so real systems are strictly worse. This asymmetry is the
-point of the methodology: it upper-bounds the landmark paradigm while our
-own numbers carry the full decoder noise.
+In Sec.~\ref{sec:lgw-exp2}, InsightFace \texttt{buffalo\_l} 106-point
+landmarks stand in for the FAN-68 (LIDMark) and Face++~106 (LampMark)
+detectors; Sec.~\ref{sec:lgw-detrob} closes the loop by measuring FAN-68
+itself. Throughout, the quantity measured is verifier-side displacement
+and the decoder is granted perfect payload recovery, so real systems are
+strictly worse. This asymmetry is the point of the methodology: it
+upper-bounds the landmark paradigm while our own numbers carry the full
+decoder noise.
 Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine
-\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-exp3} uses $447$ single-face
-COCO images; the full-scope protocol comparison uses one attack family
-(\texttt{inswapper}) at $n\approx 345$. Extending the attack set (e.g.\
-diffusion-based regeneration) and dataset scale is left to the
-camera-ready.
+\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA
+faces and the complete WIDER FACE train+val ground truth;
+Sec.~\ref{sec:lgw-exp3} uses $447$ single-face COCO train2017 images with
+a val2017 replication; the full-scope protocol comparison uses one attack
+family (\texttt{inswapper}) at $n\approx 345$. Extending the attack set
+(e.g.\ diffusion-based regeneration) is left to the camera-ready.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -404,15 +485,18 @@ camera-ready.
 The evidence forms a single chain. (i)~Landmark-referenced verifiers are
 worse than uninformative under realistic geometry: they flag benign crops
 and pass real swaps, giving chance-level separability
-(Eq.~\ref{eq:lgw-auc}). (ii)~They cannot reach their assumed operating point
-in the wild, where faces are small and ordinary JPEG shifts the
-detector-derived crop frame past threshold on a quarter to a third of
-images. (iii)~The fragile ``mark broke'' paradigm structurally fails once
-the mark is not the whole crop, missing $95.3\%$ of full-scope swaps.
-(iv)~Binding a robust whole-image mark to the visible identity is the only
-protocol that detects swaps at full scope ($0\%$ miss), at a benign
-false-alarm cost that is single-digit except under heavy blur and
-aggressive compression.
+(Eq.~\ref{eq:lgw-auc}). (ii)~The verifier inherits its landmark detector's
+noise: LIDMark's own FAN-68 spends half the tamper budget on ordinary JPEG
+and flags $78\%$ of authentic $32$~px faces---while $95\%$ of faces in the
+wild are smaller than the $128$~px minimum these methods operate at.
+(iii)~They cannot reach their assumed operating point in deployment, where
+ordinary JPEG shifts the detector-derived crop frame past threshold on a
+quarter to a third of images. (iv)~The fragile ``mark broke'' paradigm
+structurally fails once the mark is not the whole crop, missing $95.3\%$
+of full-scope swaps. (v)~Binding a robust whole-image mark to the visible
+identity is the only protocol that detects swaps at full scope ($0\%$
+miss), at a benign false-alarm cost that is single-digit except under
+heavy blur and aggressive compression.
 
 The prescription for proactive face forensics follows directly: evaluate on
 full-scope images, not centered crops; do not anchor the payload to a
