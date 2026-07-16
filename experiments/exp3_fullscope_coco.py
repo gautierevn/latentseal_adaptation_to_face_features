@@ -169,7 +169,12 @@ def main() -> None:
             try:
                 os.symlink(p.resolve(), dst)
             except OSError:
-                shutil.copy2(p, dst)
+                try:                     # no symlink privilege on Windows
+                    shutil.copy2(p, dst)
+                except OSError as e:     # transient lock (AV scan, indexer)
+                    print(f"    [warn] could not materialize {p.name}: {e} "
+                          f"— skipping")
+                    continue
         kept.append({"path": p, "img": img, "bbox": np.asarray(f.bbox, dtype=np.float64),
                      "lmk": np.asarray(lmk, dtype=np.float64)})
         if len(kept) % 25 == 0:

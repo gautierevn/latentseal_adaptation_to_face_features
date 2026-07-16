@@ -135,6 +135,9 @@ consumes the pipeline's `results/` artifacts (outputs land in `results/analysis/
 | 1. LatentSeal as a noisy identity channel — capacity, and where re-ID is lost (projection vs channel) | `docs/research/direction1_channel_capacity.md` | `experiments/channel_capacity.py`, `experiments/learned_projection.py` |
 | 2. Protocol B (database-free detection) — benign-manipulation false-alarm surface | `docs/research/direction2_protocol_b_benign.md` | `experiments/protocol_b_benign.py` |
 | 3. Geometric failure of landmark-referenced verifiers (LampMark/LIDMark) — the case for whole-image marks | `docs/research/direction3_landmark_geometric_failure.md` | `experiments/landmark_verifier_geometric.py`, `experiments/generate_swaps.py`, `experiments/exp3_fullscope_coco.py`; full 4-experiment server protocol: `server/run_experiments.sh` (see doc §Server protocol) |
+| 4. Landmark-detector robustness measured directly (InsightFace-106 vs FAN-68, LIDMark's own detector) — degradation jitter + effective-face-size sweep, frame held fixed | — | `experiments/detector_robustness.py` (needs `pip install face-alignment` for the FAN backend) |
+| 5. How big are faces in real photos — WIDER FACE ground-truth size distribution vs the 128/256 px crops LampMark/LIDMark train on | — | `experiments/face_size_stats_wider.py` (auto-downloads the 3.5 MB annotation zip) |
+| 6. Square-region watermarking reveals itself — blind residual-energy localization of a face-crop mark pasted into a full image, vs whole-image embedding | — | `experiments/local_mark_detectability.py` (uses `latseal` as a conservative proxy embedder) |
 
 ## Server experiments (Grid5000)
 
