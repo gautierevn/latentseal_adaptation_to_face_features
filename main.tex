@@ -1,0 +1,428 @@
+% Template for ICASSP-2026 paper; to be used with:
+%          spconf.sty  - ICASSP/ICIP LaTeX style file, and
+%          IEEEbib.bst - IEEE bibliography style file.
+% --------------------------------------------------------------------------
+\documentclass{article}
+\usepackage{spconf,amsmath,graphicx,hyperref}
+\usepackage{multirow}
+\usepackage{booktabs}
+% Example definitions.
+% --------------------
+\newcommand{\aed}{\ensuremath{\mathrm{AED}}}
+
+% Title.
+% ------
+\title{Watermark the Image, Not the Face: On the Geometric Fragility of Landmark-Based Deepfake Watermarks}
+
+% Single address.
+% ---------------
+\name{Gautier Evennou and Ewa Kijak}%\thanks{Thanks to XYZ agency for funding.}
+\address{IMATAG, IRISA and Université de Rennes}
+%
+\begin{document}
+\ninept
+%
+\maketitle
+%
+\begin{abstract}
+Proactive deepfake defenses increasingly embed facial landmark templates as
+watermark payloads and verify authenticity by comparing them against
+landmarks re-detected at inspection time (LampMark, LIDMark). We show,
+without access to either method's trained weights, that this verification
+setting is structurally unsound. By granting the decoder perfect payload
+recovery, we isolate the verifier-side statistic and find it is
+\emph{inverted} by realistic geometry: benign crops, rotations, and padding
+are flagged as tampered on up to $100\%$ of authentic images, while a
+genuine face swap---which preserves pose by design---passes $97.7\%$ of the
+time, collapsing separability from $\mathrm{AUC}=0.898$ to $0.507$.
+Moreover, the assumed operating point does not exist in the wild: on
+full-scope photographs the face occupies a median $2.5\%$ of the image, and
+ordinary JPEG compression alone shifts the detector-derived crop frame past
+the published tamper threshold on up to a third of unedited images. We argue
+instead for watermarking the whole image with a robust identity-bearing
+payload: binding the extracted identity to the face visible at verification
+time detects every swap in full-scope images where the fragile
+``did-the-mark-break'' paradigm misses $95.3\%$, at single-digit benign
+false-alarm rates under most platform-realistic transforms.
+\end{abstract}
+%
+\begin{keywords}
+Image watermarking, deepfake detection, face swap, facial landmarks,
+proactive forensics
+\end{keywords}
+%
+\section{Introduction}
+\label{sec:intro}
+
+Face swaps and deepfakes have become the most visible instrument of
+automated misinformation. Their proliferation has produced a worrying number
+of cases of people depicted in fabricated, compromising scenes for
+harassment or discredit, and they threaten biometric authentication by
+making impersonation trivial. Alongside \emph{passive} detectors, which
+search an image for generation artifacts, a \emph{proactive} line of defense
+has emerged: watermark the image at capture or publication time, and detect
+manipulation from what happens to the watermark
+afterwards~\cite{facesigns,sepmark}.
+
+A recent and prominent family of proactive methods makes the watermark
+payload itself facial: LampMark~\cite{lgw-lampmark} and
+LIDMark~\cite{lgw-lidmark} embed a template derived from facial
+\emph{landmark coordinates} and authenticate by comparing that template
+against landmarks re-detected from the image under inspection. Both report
+strong results---but on aligned, centered face crops (CelebA-HQ, LFW), under
+distortion pools restricted to compression, noise, blur, and color changes.
+
+This evaluation setting hides two structural problems that we make explicit
+in this paper. First, landmark coordinates are expressed in a coordinate
+frame, and every benign operation that moves that frame---a crop, a
+rotation, platform padding, an aspect-ratio conversion---displaces the
+re-detected landmarks without touching a single facial pixel. Second, the
+setting assumes the verifier is handed the exact crop the mark was embedded
+in; in deployment the crop must be re-derived by a face detector from a
+full-scope photograph, and that derivation is itself unstable under ordinary
+degradation. Neither problem is visible on centered crops, which is
+precisely why we advocate evaluating on realistic, broader-view images:
+they showcase the true objective of the task, authenticating faces
+\emph{within} images rather than images that are faces.
+
+Our contributions are threefold. (i)~We introduce a weights-free
+methodology that isolates the verifier-side decision statistic of
+landmark-referenced watermarks by granting them a best-case decoder, and
+show the statistic is inverted by realistic geometry: it flags benign edits
+on $\sim\!100\%$ of authentic images while passing $97.7\%$ of genuine face
+swaps (Sec.~\ref{sec:lgw}). (ii)~We quantify, on full-scope photographs,
+that the operating point these methods assume does not exist in the wild
+(Sec.~\ref{sec:lgw-exp3}). (iii)~We show that binding a robust
+\emph{whole-image} watermark carrying a projected face-identity vector to
+the face visible at verification time is the only protocol among those
+tested that detects swaps at full scope, and we chart its benign
+false-alarm surface (Sec.~\ref{sec:binding}).
+
+\section{Landmark-Referenced Watermarks}
+\label{sec:background}
+
+LampMark~\cite{lgw-lampmark} and LIDMark~\cite{lgw-lidmark} embed facial
+\emph{landmarks}: the coordinates of keypoints on the eyes, brows, nose,
+mouth, and jawline. The watermark payload encodes a template
+$K=\{k_1,\dots,k_n\}$ of frame-normalized coordinates computed by an
+off-the-shelf landmark detector (Face++ 106-point for LampMark, FAN
+68-point for LIDMark). At verification time, landmarks $\hat K$ are
+re-detected from the image under inspection and compared against the
+template recovered from the watermark. LIDMark thresholds the Average
+Euclidean Distance ($\aed$, in pixels at $256\times256$) at a published
+$3.24$~px tamper threshold; LampMark thresholds the similarity between the
+recovered watermark and one recomputed from $\hat K$. In both cases the
+decision statistic is a distance between an embedded landmark configuration
+and a re-detected one.
+
+The consequence is immediate: any operation that changes the coordinate
+frame---crop, rotation, padding, aspect-ratio conversion, or merely
+re-deriving the face crop with a different detector margin---displaces the
+re-detected landmarks relative to the embedded template \emph{without
+altering a single facial pixel}. The decision statistic therefore cannot
+separate ``landmarks moved because the face was manipulated'' from
+``landmarks moved because the frame moved.'' This is a property of the
+\emph{reference}, not the channel: a hypothetically crop-robust decoder
+that recovers the payload perfectly still fails, because the recomputed
+side of the comparison has changed. We verify at code level that both
+released repositories contain no frame-changing operation in their entire
+distortion pool.
+
+\subsection{Evaluating the verifier without the weights}
+\label{sec:methodology}
+
+Neither method's trained embedder/decoder weights are usable for
+re-evaluation (LampMark additionally ships its watermarks as precomputed
+tensors tied to a paid landmark API). This does not prevent measuring the
+verifier: we grant both methods a \emph{best-case decoder} that recovers
+the payload perfectly under every transform, and compare a frozen
+$106$-point landmark template (InsightFace \texttt{buffalo\_l}) against
+landmarks re-detected after each transform, reporting $\aed$ against
+LIDMark's $3.24$~px threshold. Every failure measured below is therefore a
+lower bound: real systems, whose decoders also degrade under the same
+transforms, are strictly worse.
+
+\section{Landmark Verification Fails Under Realistic Conditions}
+\label{sec:lgw}
+
+\subsection{The decision statistic is inverted by realistic geometry}
+\label{sec:lgw-exp2}
+
+Table~\ref{tab:lgw-exp2} reports the verifier statistic over $2{,}000$
+CelebA~\cite{celeba} faces under a transform suite aligned with the
+LatentSeal robustness protocol~\cite{latentseal}, together with genuine
+InsightFace \texttt{inswapper}~\cite{insightface} face swaps of the same
+gallery.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{llrr}
+\toprule
+Lane & Transform & $\aed$ (px) & Flag rate \\
+\midrule
+\multirow{6}{*}{Control}
+ & Identity            & 0.00 & 0.0\% \\
+ & JPEG $q{=}50$        & 0.28 & 0.1\% \\
+ & Gaussian noise $\sigma{=}10$ & 0.48 & 0.1\% \\
+ & Resize $0.5\times$  & 0.26 & 0.1\% \\
+ & Blur (radius 2)     & 1.25 & 1.5\% \\
+ & Hue $+0.1$          & 1.08 & 1.0\% \\
+\midrule
+\multirow{9}{*}{Geometric}
+ & Rotate $2^\circ$    & 1.70 & 0.2\% \\
+ & Rotate $4^\circ$    & 3.36 & 66.9\% \\
+ & Rotate $5^\circ$    & 4.18 & 99.9\% \\
+ & Center crop (keep 0.9) & 5.38 & 100.0\% \\
+ & Crop 5\% sliver     & 6.85 & 100.0\% \\
+ & Instagram $4{:}5$   & 5.73 & 99.9\% \\
+ & UI padding 24\,px   & 8.66 & 100.0\% \\
+ & Perspective $0.3$   & 9.96 & 100.0\% \\
+ & Rotate $10^\circ$   & 8.45 & 100.0\% \\
+\midrule
+\textbf{Attack} & \textbf{Genuine \texttt{inswapper} swap} & \textbf{1.89} & \textbf{2.3\%} \\
+\bottomrule
+\end{tabular}
+\caption{Landmark-verifier statistic over $2{,}000$ CelebA faces
+(subset of the full $28$-transform suite). Benign geometric operations
+move landmarks $5$--$20$~px and are flagged as tampered on
+$\sim\!100\%$ of \emph{authentic} images, whereas the actual face swap
+moves landmarks only $1.89$~px and is flagged on $2.3\%$---i.e.\ the
+verifier misses $97.7\%$ of real swaps at its published threshold.}
+\label{tab:lgw-exp2}
+\end{table}
+
+The result is an inversion of the intended behaviour. A genuine
+\texttt{inswapper} swap preserves pose and expression by design, so it
+displaces landmarks by only $1.89$~px on average---\emph{below} the
+$3.24$~px threshold, and below almost every benign geometric operation.
+The verifier therefore flags benign crops, rotations, perspective warps and
+padding as tampered on close to $100\%$ of authentic images, while passing
+the actual face swap as authentic $97.7\%$ of the time. Quantitatively, the
+separability of the decision statistic between swapped and benign images
+collapses from
+\begin{equation}
+\mathrm{AUC}_{\text{papers' benign set}} = 0.898
+\;\longrightarrow\;
+\mathrm{AUC}_{\text{realistic benign set}} = 0.507,
+\label{eq:lgw-auc}
+\end{equation}
+i.e.\ to chance, once realistic geometric operations are admitted to the
+negative class. The statistic answers ``this is not the original version of
+the image,'' not ``the face was altered''---a distinction the reported
+payload bit-error rate never tests.
+
+Two secondary observations qualify the picture. At $n{=}2{,}000$, a
+$2^\circ$ rotation sits below threshold ($1.70$~px); the geometric failure
+begins at $\gtrsim 4^\circ$ and at any crop. Heavy Gaussian blur (radius 5)
+also crosses the threshold ($6.64$~px, $89.6\%$ flagged): this is
+landmark-\emph{detector} noise rather than a frame change, and constitutes a
+second, independent fragility of the same design---the verifier inherits
+every failure mode of the off-the-shelf detector it depends on.
+
+\subsection{The assumed operating point does not exist in the wild}
+\label{sec:lgw-exp3}
+
+Landmark verifiers assume the image under inspection is supplied in the exact
+crop the mark was embedded in. In deployment the crop must be re-derived by a
+face detector from a full-scope photograph, and that derivation is itself
+unstable under ordinary degradation. Table~\ref{tab:lgw-exp3} reports, over
+single-face COCO~\cite{coco} images, the detector failure rate, the $\aed$
+between the crop frame derived from the clean detection and from the degraded
+detection, and the fraction of authentic images whose re-derived frame alone
+exceeds the $3.24$~px threshold.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Degradation & Det.\ fail & Crop-frame $\aed$ (px) & $>3.24$\,px \\
+\midrule
+JPEG $q{=}90$   & 2.7\%  & 1.57 & 13.8\% \\
+JPEG $q{=}70$   & 5.1\%  & 2.52 & 22.4\% \\
+JPEG $q{=}50$   & 5.8\%  & 3.03 & 28.0\% \\
+JPEG $q{=}30$   & 8.5\%  & 3.93 & 35.9\% \\
+Resize $0.75\times$ & 4.7\% & 1.85 & 14.6\% \\
+Resize $0.50\times$ & 8.9\% & 3.45 & 30.7\% \\
+\bottomrule
+\end{tabular}
+\caption{Full-scope reality check on single-face COCO images
+($n{=}447$). Ordinary JPEG compression alone shifts the detector-derived
+crop frame past the tamper threshold on a quarter to a third of
+\emph{authentic, unedited} images, before any manipulation or geometric
+editing is considered.}
+\label{tab:lgw-exp3}
+\end{table}
+
+Two structural facts compound: the face occupies a \emph{median of
+$2.5\%$} of the image area in these photographs (90th percentile $12.9\%$),
+so a face-crop watermark protects a small fraction of the asset; and the
+coordinate frame it depends on cannot be reliably reconstructed at
+verification time---JPEG $q{=}50$ alone pushes $28\%$ of authentic images
+past threshold, with a further $5.8\%$ detector failures.
+
+\section{Whole-Image Identity Binding}
+\label{sec:binding}
+
+We contrast the landmark paradigm with a whole-image watermark carrying a
+projected face-identity vector. An ArcFace~\cite{arcface} $512$-D embedding
+of the enrolled face is projected onto the $256$-D unit hypersphere and
+embedded across the \emph{entire} image with LatentSeal~\cite{latentseal},
+whose payload channel is robust to valuemetric and geometric edits. Two
+verification protocols score the same extracted payload $\hat z$: the
+\emph{fragile} protocol $\cos(z_{\text{stored}}, \hat z)$ (``did the mark
+break?'') and the \emph{binding} protocol
+$\cos(\hat z, z_{\text{visible}})$ (``does the identity carried by the mark
+match the face now in the image?''), where $z_{\text{visible}}$ is the
+projected embedding of the face re-extracted at verification time.
+
+\subsection{Projection is not the operative variable}
+\label{sec:binding-proj}
+
+Over a CelebA subset, the fragile protocol attains
+$\mathrm{AUC}\approx 0.999$ under every projection
+(Table~\ref{tab:lgw-proj}); the differences in TPR at
+$\mathrm{FPR}{=}0.1\%$ are minor and even the deliberately weak truncation
+baseline is competitive. Detection is dominated by the watermark channel,
+not the projection; the projection choice is a re-identification and
+distribution-matching consideration rather than a detection one.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Projection & AUC & EER & TPR@FPR$=0.1\%$ \\
+\midrule
+PCA          & 0.9990 & 0.0175 & 0.9624 \\
+DMSP         & 0.9991 & 0.0125 & 0.9073 \\
+Random orth. & 0.9986 & 0.0175 & 0.9348 \\
+Truncate     & 0.9992 & 0.0125 & 0.9248 \\
+\bottomrule
+\end{tabular}
+\caption{Fragile-protocol detection on aligned CelebA crops is
+insensitive to the projection choice (all $\mathrm{AUC}\approx 0.999$).}
+\label{tab:lgw-proj}
+\end{table}
+
+\subsection{The regimes invert; only binding survives full scope}
+\label{sec:binding-regime}
+
+Table~\ref{tab:lgw-regime} shows the two-regime structure. On aligned
+crops---where the face is essentially the whole image---the fragile protocol
+works, because the swap destroys the mark. On full-scope images the localized
+swap rewrites only $\sim\!2.5\%$ of the pixels, the whole-image mark
+\emph{survives}, and the fragile protocol misses $95.3\%$ of swaps
+(mean genuine and mean attacked scores coincide at $0.85$). The binding
+protocol misses $0\%$ (mean attacked score $0.063$, fully separated from the
+$\sim\!0.82$ genuine mean). Fragile-style detection only ever worked because
+laboratory crops made the face the whole image; at full scope, detection must
+come from binding a robust mark to the visible identity---precisely what a
+landmark-payload method cannot do once its coordinate frame is lost.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Regime & Fragile & Binding \\
+\midrule
+Aligned crop (CelebA) & AUC $0.999$ & AUC $\approx 1.0$ \\
+Full scope (COCO)     & AUC $0.556$ (95.3\% miss) & AUC $\approx 1.0$ (0\% miss) \\
+\bottomrule
+\end{tabular}
+\caption{The two protocols (fragile: ``mark broke?''; binding: ``identity
+mismatch?'') invert across regimes. The fragile protocol collapses at full
+scope because the whole-image mark survives a localized swap; the binding
+protocol holds in both regimes.}
+\label{tab:lgw-regime}
+\end{table}
+
+\subsection{Benign false-alarm surface of the binding protocol}
+\label{sec:binding-far}
+
+The binding protocol reads the identity of the \emph{visible} face, so it is
+exposed to benign perturbations that shift that face's embedding without any
+forgery---a cost the fragile protocol does not pay. Table~\ref{tab:lgw-protb}
+reports, at a threshold calibrated to $1\%$ false-alarm rate on clean genuine
+images, the benign false-alarm rate (FAR) of both protocols on full-scope
+images. The binding protocol's FAR is single-digit under most
+platform-realistic transforms (JPEG $q{\ge}70$, resizing, brightness,
+contrast, crop), with two bounded weak spots: heavy blur (radius 2,
+$41.5\%$) and aggressive JPEG ($q{=}50$, $10.0\%$), where the visible face's
+embedding drifts enough to trip the calibrated threshold.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Perturbation & Fragile FAR & Binding FAR \\
+\midrule
+JPEG $q{=}90$    & 1.2\% & 2.3\% \\
+JPEG $q{=}70$    & 1.4\% & 4.7\% \\
+JPEG $q{=}50$    & 2.6\% & 10.0\% \\
+Blur (radius 1)  & 0.9\% & 5.5\% \\
+Blur (radius 2)  & 1.4\% & 41.5\% \\
+Resize $0.75\times$ & 1.2\% & 1.8\% \\
+Resize $0.50\times$ & 1.4\% & 5.9\% \\
+Brightness $\times1.2$ & 4.1\% & 3.2\% \\
+Contrast $\times1.2$   & 3.5\% & 4.1\% \\
+Center crop (keep 0.9) & 4.1\% & 7.6\% \\
+\midrule
+\textbf{\texttt{inswapper} swap (miss rate)} & \textbf{95.3\%} & \textbf{0.0\%} \\
+\bottomrule
+\end{tabular}
+\caption{Full-scope benign false-alarm rate (FAR) and swap miss rate
+($n{=}345$ genuine, $n{=}340$ attacked), thresholds calibrated to $1\%$
+FAR on clean genuine images. The binding protocol is the only one that
+detects the swap (0\% miss vs.\ 95.3\%); its benign FAR is deployable for
+most transforms, with heavy blur and aggressive JPEG as named limitations.}
+\label{tab:lgw-protb}
+\end{table}
+
+\subsection{Scope and caveats}
+\label{sec:caveats}
+
+InsightFace \texttt{buffalo\_l} 106-point landmarks stand in for the FAN-68
+(LIDMark) and Face++~106 (LampMark) detectors; the quantity measured is
+verifier-side geometric displacement, and the decoder is granted perfect
+payload recovery, so real systems are strictly worse. This asymmetry is the
+point of the methodology: it upper-bounds the landmark paradigm while our
+own numbers carry the full decoder noise.
+Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine
+\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-exp3} uses $447$ single-face
+COCO images; the full-scope protocol comparison uses one attack family
+(\texttt{inswapper}) at $n\approx 345$. Extending the attack set (e.g.\
+diffusion-based regeneration) and dataset scale is left to the
+camera-ready.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+The evidence forms a single chain. (i)~Landmark-referenced verifiers are
+worse than uninformative under realistic geometry: they flag benign crops
+and pass real swaps, giving chance-level separability
+(Eq.~\ref{eq:lgw-auc}). (ii)~They cannot reach their assumed operating point
+in the wild, where faces are small and ordinary JPEG shifts the
+detector-derived crop frame past threshold on a quarter to a third of
+images. (iii)~The fragile ``mark broke'' paradigm structurally fails once
+the mark is not the whole crop, missing $95.3\%$ of full-scope swaps.
+(iv)~Binding a robust whole-image mark to the visible identity is the only
+protocol that detects swaps at full scope ($0\%$ miss), at a benign
+false-alarm cost that is single-digit except under heavy blur and
+aggressive compression.
+
+The prescription for proactive face forensics follows directly: evaluate on
+full-scope images, not centered crops; do not anchor the payload to a
+coordinate frame the verifier cannot reconstruct; and watermark the whole
+image with a robust identity-bearing payload, letting detection come from
+identity binding rather than watermark fragility.
+
+% References
+% -------------------------------------------------------------------------
+\bibliographystyle{IEEEbib}
+\bibliography{refs}
+
+\end{document}
