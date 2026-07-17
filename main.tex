@@ -222,6 +222,61 @@ One secondary observation qualifies the picture: at $n{=}2{,}000$, a
 $2^\circ$ rotation sits below threshold ($1.70$~px); the geometric failure
 begins at $\gtrsim 4^\circ$ and at any crop.
 
+\subsection{A landmark match does not entail the same identity}
+\label{sec:lgw-decoup}
+
+The inversion has a simple cause: the landmark template measures geometry,
+and identity does not live in geometry. We make this explicit by scoring
+\emph{both} decision statistics on the same $n{=}998$ CelebA pairs: the
+verifier's $\aed$, and the ArcFace cosine between the original face and
+the face in the image under test, thresholded at $\tau{=}0.226$ (FAR
+$0.1\%$ over $497{,}503$ impostor pairs from the same gallery). We also
+grant the verifier a best-case \emph{realigning} variant: $\aed$ after the
+optimal similarity transform (Umeyama) between template and re-detected
+landmarks---the strongest form of the ``just realign before verifying''
+fix, which neither released method implements.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{As deployed} & \multicolumn{2}{c}{Realigned} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Condition & $\aed$ & Flag & $\aed$ & Flag & cos-id & Id.\ changed \\
+\midrule
+\texttt{inswapper} swap & 1.81 & 2.6\%  & 1.55 & 0.5\%  & 0.062 & 99.7\% \\
+Rotate $5^\circ$        & 4.19 & 99.8\% & 0.33 & 0.0\%  & 0.991 & 0.0\% \\
+Center crop (0.9)       & 5.39 & 100\%  & 0.26 & 0.0\%  & 0.992 & 0.0\% \\
+Instagram $4{:}5$       & 5.74 & 99.9\% & 3.28 & 60.8\% & 0.930 & 0.0\% \\
+\bottomrule
+\end{tabular}
+\caption{Both decision statistics on the same $998$ pairs. The landmark
+verifier passes $97.1\%$ of swaps \emph{whose identity has demonstrably
+changed} (cosine at impostor level) while flagging $\sim\!100\%$ of benign
+edits whose identity is untouched. Realignment does not rescue it: the
+optimal similarity transform absorbs the swap's displacement even more
+completely than the benign frame motion ($0.5\%$ detection), and still
+false-alarms on $60.8\%$ of aspect-ratio conversions, whose anisotropic
+stretch a similarity transform cannot absorb.}
+\label{tab:lgw-decoup}
+\end{table}
+
+Table~\ref{tab:lgw-decoup} shows the two statistics are anti-aligned with
+the detection target. A swap that replaces the identity (cosine $0.062$,
+below the impostor calibration on $99.7\%$ of pairs) moves landmarks by
+$1.81$~px and passes the verifier $97.1\%$ of the time; benign edits that
+change nothing about the person move them by $4$--$6$~px and are flagged
+almost always. Realignment---the obvious repair---absorbs benign rotation
+and crop, but absorbs the swap's displacement just as well, because that
+displacement was never geometric to begin with; and it remains blind-sided
+by anisotropic aspect conversion. The identity signal, by contrast, is
+read from an internally aligned crop and is invariant to every geometric
+condition tested. A landmark match does not entail the same identity, and
+a landmark mismatch does not entail a different one: the payload these
+methods embed answers neither question a deepfake verifier must answer.
+
 \subsection{The verifier inherits its detector's noise}
 \label{sec:lgw-detrob}
 
@@ -472,12 +527,13 @@ strictly worse. This asymmetry is the point of the methodology: it
 upper-bounds the landmark paradigm while our own numbers carry the full
 decoder noise.
 Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine
-\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA
-faces and the complete WIDER FACE train+val ground truth;
-Sec.~\ref{sec:lgw-exp3} uses $447$ single-face COCO train2017 images with
-a val2017 replication; the full-scope protocol comparison uses one attack
-family (\texttt{inswapper}) at $n\approx 345$. Extending the attack set
-(e.g.\ diffusion-based regeneration) is left to the camera-ready.
+\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-decoup} uses $998$ swap pairs;
+Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA faces and the complete
+WIDER FACE train+val ground truth; Sec.~\ref{sec:lgw-exp3} uses $447$
+single-face COCO train2017 images with a val2017 replication; the
+full-scope protocol comparison uses one attack family (\texttt{inswapper})
+at $n\approx 345$. Extending the attack set (e.g.\ diffusion-based
+regeneration) is left to the camera-ready.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -485,7 +541,10 @@ family (\texttt{inswapper}) at $n\approx 345$. Extending the attack set
 The evidence forms a single chain. (i)~Landmark-referenced verifiers are
 worse than uninformative under realistic geometry: they flag benign crops
 and pass real swaps, giving chance-level separability
-(Eq.~\ref{eq:lgw-auc}). (ii)~The verifier inherits its landmark detector's
+(Eq.~\ref{eq:lgw-auc})---and the failure is not repairable by
+realignment, because a landmark match does not entail the same identity:
+$97.1\%$ of swaps whose ArcFace identity is at impostor level pass the
+verifier, under the deployed \emph{and} the best-case realigned variant. (ii)~The verifier inherits its landmark detector's
 noise: LIDMark's own FAN-68 spends half the tamper budget on ordinary JPEG
 and flags $78\%$ of authentic $32$~px faces---while $95\%$ of faces in the
 wild are smaller than the $128$~px minimum these methods operate at.

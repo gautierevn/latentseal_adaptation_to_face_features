@@ -138,6 +138,7 @@ consumes the pipeline's `results/` artifacts (outputs land in `results/analysis/
 | 4. Landmark-detector robustness measured directly (InsightFace-106 vs FAN-68, LIDMark's own detector) — degradation jitter + effective-face-size sweep, frame held fixed | — | `experiments/detector_robustness.py` (needs `pip install face-alignment` for the FAN backend) |
 | 5. How big are faces in real photos — WIDER FACE ground-truth size distribution vs the 128/256 px crops LampMark/LIDMark train on | — | `experiments/face_size_stats_wider.py` (auto-downloads the 3.5 MB annotation zip) |
 | 6. Square-region watermarking reveals itself — blind residual-energy localization of a face-crop mark pasted into a full image, vs whole-image embedding | — | `experiments/local_mark_detectability.py` (uses `latseal` as a conservative proxy embedder) |
+| 7. Landmark match ≠ identity — AED (deployed + Umeyama-realigned) vs ArcFace cosine on the same swap/benign pairs | — | `experiments/landmark_identity_decoupling.py` (needs swaps from `experiments/generate_swaps.py`, same seed) |
 
 ## Server experiments (Grid5000)
 
