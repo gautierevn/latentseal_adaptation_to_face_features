@@ -563,6 +563,11 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         return
 
     sys.path.insert(0, str(INFOSWAP_DIR))
+    # InfoSwap's own preprocess/mtcnn_pytorch/src/align_trans.py imports
+    # "from mtcnn_pytorch.src..." (missing the "preprocess." prefix its
+    # sibling mtcnn.py uses) -- a bug in their repo, not ours. Only resolves
+    # if preprocess/ itself is also on sys.path.
+    sys.path.insert(0, str(INFOSWAP_DIR / "preprocess"))
     try:
         from modules.encoder128 import Backbone128
         from modules.iib import IIB
