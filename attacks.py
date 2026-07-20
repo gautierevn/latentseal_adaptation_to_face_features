@@ -41,6 +41,7 @@ import torch
 from pathlib import Path
 from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFilter
+from tqdm import tqdm
 
 MODELS_DIR  = Path("./models")
 RESULTS_DIR = Path("./results")
@@ -485,7 +486,8 @@ def evaluate_attack(
     print(f"  Attack: {attack_name}  ({len(metadata)} images)")
     print(f"{'='*60}")
 
-    for i, meta in enumerate(metadata):
+    pbar = tqdm(list(enumerate(metadata)), desc=attack_name, unit="img")
+    for i, meta in pbar:
         wm_path = wm_dir / meta["filename"]
         if not wm_path.exists():
             continue
@@ -514,10 +516,11 @@ def evaluate_attack(
             impostor_scores.append(s_fake)
             z_fake_list.append(z_fake)
         except Exception as exc:
-            print(f"  [warn] attack failed img {i}: {exc}")
+            pbar.write(f"  [warn] attack failed img {i}: {exc}")
 
-        if (i + 1) % 20 == 0:
-            print(f"  Processed {i+1}/{len(metadata)} ...")
+        if impostor_scores:
+            pbar.set_postfix(genuine=f"{np.mean(genuine_scores):.3f}",
+                              impostor=f"{np.mean(impostor_scores):.3f}")
 
     g   = np.array(genuine_scores)
     imp = np.array(impostor_scores) if impostor_scores else np.zeros(max(1, len(g)))

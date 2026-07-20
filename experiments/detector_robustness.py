@@ -46,6 +46,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -220,7 +221,8 @@ def main() -> None:
     print(f"[detrob] building clean templates over <= {args.max_images} images "
           f"from {image_dir} ...")
     gallery: list[tuple[Image.Image, dict]] = []
-    for p in paths:
+    pbar = tqdm(paths, desc="[detrob] building templates", unit="img")
+    for p in pbar:
         if len(gallery) >= args.max_images:
             break
         img = Image.open(p).convert("RGB").resize((S, S), Image.LANCZOS)
@@ -232,6 +234,7 @@ def main() -> None:
             templates[b.name] = lmk
         if len(templates) == len(backends):   # keep only faces every backend sees
             gallery.append((img, templates))
+        pbar.set_postfix(kept=len(gallery))
     if len(gallery) < 5:
         sys.exit(f"[!] Only {len(gallery)} usable faces — need more images.")
     print(f"[detrob] {len(gallery)} faces with templates from "
@@ -243,7 +246,7 @@ def main() -> None:
     def run_condition(cname: str, tfn, bucket: str) -> None:
         t0 = time.time()
         per_backend = {b.name: {"aeds": [], "fail": 0} for b in backends}
-        for img, templates in gallery:
+        for img, templates in tqdm(gallery, desc=f"    {cname}", unit="img", leave=False):
             deg = tfn(img)
             for b in backends:
                 redet = b.landmarks(deg)
@@ -287,7 +290,7 @@ def main() -> None:
     print(f"[detrob] {len(conditions)} conditions (frame always preserved; "
           f"any AED is pure detector noise; threshold "
           f"{LIDMARK_AED_THRESHOLD_PX} px):")
-    for cname, (cfn, bucket) in conditions.items():
+    for cname, (cfn, bucket) in tqdm(list(conditions.items()), desc="[detrob] conditions", unit="cond"):
         run_condition(cname, cfn, bucket)
 
     # face_192px / face_128px are the same transform as resize_075/resize_050

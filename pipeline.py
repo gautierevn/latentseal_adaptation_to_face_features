@@ -61,6 +61,7 @@ from typing import Dict, List, Optional
 import numpy as np
 import torch
 from PIL import Image
+from tqdm import tqdm
 
 # metrics.py prints Unicode (Δ, ≤, ⚠️) that crashes on Windows' default cp1252
 # console encoding. Force UTF-8 stdout/stderr regardless of platform locale.
@@ -108,7 +109,8 @@ def _load_image_dir(path: Path) -> "list[tuple[str, Image.Image]]":
     """Flat directory of images; each file is treated as its own identity."""
     exts = (".jpg", ".jpeg", ".png", ".bmp")
     files = sorted(p for p in path.iterdir() if p.suffix.lower() in exts)
-    return [(p.stem, Image.open(p).convert("RGB")) for p in files]
+    return [(p.stem, Image.open(p).convert("RGB"))
+            for p in tqdm(files, desc="[embed] loading images", unit="img")]
 
 
 def cmd_embed(args) -> None:
@@ -152,7 +154,7 @@ def cmd_embed(args) -> None:
     gallery: Dict = {}
     test_pairs: List[dict] = []
     skipped = 0
-    for identity in ids:
+    for identity in tqdm(ids, desc="[embed] extracting faces", unit="id"):
         imgs = by_id[identity]
         random.shuffle(imgs)
         res_g = extractor.extract(imgs[0])
@@ -230,13 +232,14 @@ def cmd_embed(args) -> None:
 
     all_ids = gallery_ids
     wm_metadata = []
-    for i, pair in enumerate(test_pairs):
+    pbar = tqdm(list(enumerate(test_pairs)), desc="[embed] watermarking", unit="img")
+    for i, pair in pbar:
         z = proj(torch.from_numpy(pair["emb"])).numpy()   # (256,) unit-norm — THE canonical vector
         try:
             img_wm = wm.embed(pair["img"], torch.from_numpy(z).float(),
                                secret_key=args.secret_key, overwrite_power=args.power)
         except Exception as e:
-            print(f"  [warn] embed failed for image {i}: {e}")
+            pbar.write(f"  [warn] embed failed for image {i}: {e}")
             continue
 
         fname = f"wm_{pair['id']}_{i:04d}.png"
@@ -252,8 +255,6 @@ def cmd_embed(args) -> None:
             "secret_key": args.secret_key,
             "donor_id":   str(donor_id) if donor_id is not None else None,
         })
-        if (i + 1) % 20 == 0:
-            print(f"[embed] Watermarked {i+1}/{len(test_pairs)} ...")
 
     with open(META_PATH, "w") as f:
         json.dump(wm_metadata, f, indent=2)
@@ -331,7 +332,8 @@ def cmd_attack(args) -> None:
         sys.exit(f"[attack] unknown attack '{args.attack}'")
 
     n_ok, n_skip = 0, 0
-    for i, meta in enumerate(wm_meta):
+    pbar = tqdm(wm_meta, desc=f"[attack:{args.attack}]", unit="img")
+    for meta in pbar:
         wm_path = WM_DIR / meta["filename"]
         if not wm_path.exists():
             continue
@@ -339,15 +341,14 @@ def cmd_attack(args) -> None:
         try:
             fake = run_one(img_wm, meta)
         except Exception as e:
-            print(f"  [warn] attack failed on {meta['filename']}: {e}")
+            pbar.write(f"  [warn] attack failed on {meta['filename']}: {e}")
             fake = None
         if fake is None:
             n_skip += 1
             continue
         fake.save(out_dir / meta["filename"])
         n_ok += 1
-        if (i + 1) % 20 == 0:
-            print(f"[attack] {i+1}/{len(wm_meta)} processed ...")
+        pbar.set_postfix(ok=n_ok, skip=n_skip)
 
     print(f"[attack] '{args.attack}' done. {n_ok} images written to {out_dir}, {n_skip} skipped.")
 
@@ -366,7 +367,8 @@ def cmd_extract(args) -> None:
     vectors: Dict[str, list] = {}
     n_skip = 0
     files = sorted(p for p in img_dir.glob("*.png")) + sorted(img_dir.glob("*.jpg"))
-    for i, path in enumerate(files):
+    pbar = tqdm(files, desc="[extract]", unit="img")
+    for path in pbar:
         meta = wm_meta.get(path.name)
         secret_key = meta["secret_key"] if meta else args.secret_key
         try:
@@ -375,10 +377,8 @@ def cmd_extract(args) -> None:
             z = z / (np.linalg.norm(z) + 1e-10)
             vectors[path.name] = z.tolist()
         except Exception as e:
-            print(f"  [warn] extract failed on {path.name}: {e}")
+            pbar.write(f"  [warn] extract failed on {path.name}: {e}")
             n_skip += 1
-        if (i + 1) % 50 == 0:
-            print(f"[extract] {i+1}/{len(files)} ...")
 
     out_name = args.out or f"{img_dir.name}.json"
     out_path = VECTORS_DIR / out_name
@@ -404,7 +404,7 @@ def _score_stored(vecs: Dict[str, np.ndarray], stored: Dict[str, np.ndarray]) ->
 
 def _score_visible(vecs: Dict[str, np.ndarray], image_dir: Path, extractor, proj) -> List[float]:
     scores = []
-    for fname, z_ext in vecs.items():
+    for fname, z_ext in tqdm(list(vecs.items()), desc="[compare] visible", unit="img"):
         path = image_dir / fname
         if not path.exists():
             continue

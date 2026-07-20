@@ -54,6 +54,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 import numpy as np
 from PIL import Image, ImageFilter
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -199,7 +200,8 @@ def main() -> None:
     achieved_psnr = {k: [] for k in marked_keys}
     n_done, t0 = 0, time.time()
 
-    for p in paths:
+    pbar = tqdm(paths, desc="[locmark]", unit="img")
+    for p in pbar:
         if n_done >= args.max_images:
             break
         img = Image.open(p).convert("RGB")
@@ -226,7 +228,7 @@ def main() -> None:
             img_global_raw = wm.embed(img, z, secret_key=args.secret_key,
                                       overwrite_power=args.power)
         except Exception as e:
-            print(f"  [warn] embed failed for {p.name}: {e}")
+            pbar.write(f"  [warn] embed failed for {p.name}: {e}")
             continue
 
         # calibrate each mode to the exact PSNR settings (local: measured on
@@ -250,8 +252,7 @@ def main() -> None:
         for k, v in psnrs.items():
             achieved_psnr[k].append(v)
         n_done += 1
-        if n_done % 20 == 0:
-            print(f"    ... {n_done} images ({time.time() - t0:.0f}s)")
+        pbar.set_postfix(done=n_done)
 
     if n_done < 5:
         sys.exit(f"[locmark] only {n_done} usable images.")

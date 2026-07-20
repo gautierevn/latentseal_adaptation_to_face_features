@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -99,7 +100,9 @@ def build_subset(src: Path, dst: Path, n: int) -> int:
     dst.mkdir(parents=True, exist_ok=True)
 
     made = scanned = 0
-    for f in sorted(p for p in src.rglob("*") if p.suffix.lower() in IMG_EXTS):
+    candidates = sorted(p for p in src.rglob("*") if p.suffix.lower() in IMG_EXTS)
+    pbar = tqdm(candidates, desc="[exp1] verifying faces", unit="img")
+    for f in pbar:
         if made >= n:
             break
         scanned += 1
@@ -116,8 +119,7 @@ def build_subset(src: Path, dst: Path, n: int) -> int:
         except OSError:
             shutil.copy2(f, out)
         made += 1
-        if made % 100 == 0:
-            print(f"[exp1]   ... {made}/{n} verified ({scanned} scanned)")
+        pbar.set_postfix(verified=f"{made}/{n}")
     rate = made / scanned if scanned else 0.0
     print(f"[exp1] Subset: {made} face-verified images -> {dst} "
           f"({scanned} scanned, {rate:.0%} detection rate)")

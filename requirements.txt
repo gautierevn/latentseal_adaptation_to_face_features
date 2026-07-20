@@ -5,6 +5,7 @@ scikit-learn        # sklearn.datasets.fetch_lfw_people (dataset download for pi
 pillow
 torch
 torchvision
+tqdm                 # progress bars: pipeline.py, attacks.py, all of experiments/
 
 # LatentSeal itself (hosted on TestPyPI, not the main index).
 # Install separately, pinned once you've confirmed a working version:

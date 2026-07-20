@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image, ImageEnhance, ImageFilter
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))   # repo root (projections import for pickle)
 
@@ -110,11 +111,12 @@ def score_image(img: Image.Image, meta: dict, extractor, proj) -> tuple[float, f
 
 def score_set(images: list[tuple[Image.Image, dict]], extractor, proj, tag: str) -> dict:
     a_scores, b_scores, det_fail = [], [], 0
-    for img, meta in images:
+    pbar = tqdm(images, desc=f"  scoring {tag}", unit="img")
+    for img, meta in pbar:
         try:
             sa, sb = score_image(img, meta, extractor, proj)
         except Exception as e:
-            print(f"    [warn] {tag}: scoring failed on {meta['filename']}: {e}")
+            pbar.write(f"    [warn] {tag}: scoring failed on {meta['filename']}: {e}")
             continue
         a_scores.append(sa)
         if sb is None:
@@ -174,7 +176,7 @@ def main() -> None:
            f"{'B mean':>8} {'B ΔvsClean':>10} {'B FAR':>7} {'det-fail':>9}")
     print(f"\n{'='*72}\n  BENIGN FALSE-ALARM RATES  (flag = score < τ)\n{'='*72}\n{hdr}\n{'-'*72}")
 
-    for name, fn in PERTURBATIONS.items():
+    for name, fn in tqdm(list(PERTURBATIONS.items()), desc="perturbations", unit="cond"):
         perturbed = [(fn(img), meta) for img, meta in base_images]
         s = score_set(perturbed, extractor, proj, name)
         far_a = float(np.mean(s["A"] < tau["A"])) if len(s["A"]) else float("nan")

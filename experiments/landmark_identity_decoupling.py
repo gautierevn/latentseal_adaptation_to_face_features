@@ -54,6 +54,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 import numpy as np
 from PIL import Image
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -141,7 +142,8 @@ def main() -> None:
         recs[op] = {"aed": [], "aed_procrustes": [], "cos": []}
     orig_embs = []
     n_done, t0 = 0, time.time()
-    for p in paths:
+    pbar = tqdm(paths, desc="[decoup]", unit="img")
+    for p in pbar:
         if n_done >= args.max_images:
             break
         sp = args.swap_dir / p.name
@@ -172,8 +174,7 @@ def main() -> None:
             recs[cond]["aed_procrustes"].append(aed_procrustes(lmk0, lmk))
             recs[cond]["cos"].append(float(np.dot(emb0, emb)))
         n_done += 1
-        if n_done % 100 == 0:
-            print(f"    ... {n_done} ({time.time() - t0:.0f}s)")
+        pbar.set_postfix(done=n_done)
 
     if n_done < 20:
         sys.exit(f"[decoup] only {n_done} usable pairs.")

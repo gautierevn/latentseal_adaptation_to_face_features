@@ -43,6 +43,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from tqdm import tqdm
 
 warnings.filterwarnings("ignore", category=FutureWarning)   # insightface/skimage noise
 
@@ -147,7 +148,8 @@ def main() -> None:
     kept: list[dict] = []
     scanned = 0
     t0 = time.time()
-    for p in sorted(args.coco.iterdir()):
+    pbar = tqdm(sorted(args.coco.iterdir()), desc="[exp3] pass 1 scan", unit="img")
+    for p in pbar:
         if p.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
             continue
         if len(kept) >= args.max_images:
@@ -172,14 +174,12 @@ def main() -> None:
                 try:                     # no symlink privilege on Windows
                     shutil.copy2(p, dst)
                 except OSError as e:     # transient lock (AV scan, indexer)
-                    print(f"    [warn] could not materialize {p.name}: {e} "
-                          f"— skipping")
+                    pbar.write(f"    [warn] could not materialize {p.name}: {e} "
+                               f"— skipping")
                     continue
         kept.append({"path": p, "img": img, "bbox": np.asarray(f.bbox, dtype=np.float64),
                      "lmk": np.asarray(lmk, dtype=np.float64)})
-        if len(kept) % 25 == 0:
-            print(f"    ... kept {len(kept)} / scanned {scanned} "
-                  f"({time.time() - t0:.0f}s)")
+        pbar.set_postfix(kept=len(kept), scanned=scanned)
     print(f"[exp3] Pass 1 done: kept {len(kept)} single-face images "
           f"out of {scanned} scanned -> {args.singles_out}")
     if len(kept) < 10:
@@ -195,10 +195,10 @@ def main() -> None:
     # ---- Pass 2: detector instability under degradation --------------------
     print(f"[exp3] Pass 2: re-detecting under {len(DEGRADATIONS)} degradations...")
     results: dict = {}
-    for dname, dfn in DEGRADATIONS.items():
+    for dname, dfn in tqdm(list(DEGRADATIONS.items()), desc="[exp3] pass 2 degradations", unit="deg"):
         t0 = time.time()
         fail, center_shift_px, center_shift_rel, crop_aed = 0, [], [], []
-        for k in kept:
+        for k in tqdm(kept, desc=f"    {dname}", unit="img", leave=False):
             deg = dfn(k["img"])
             faces = det.detect(deg)
             big = [f for f in faces if (f.bbox[2] - f.bbox[0]) >= args.min_face]

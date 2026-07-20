@@ -53,6 +53,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)   # insightface/skimag
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))   # repo root
 
@@ -315,7 +316,8 @@ def load_gallery(image_dir: Path, img_size: int, max_images: int, seed: int,
     """
     paths = collect_paths(image_dir, int(max_images * 1.25) + 4, seed)
     out = []
-    for i, p in enumerate(paths):
+    pbar = tqdm(paths, desc="[*] building gallery", unit="img")
+    for p in pbar:
         if len(out) >= max_images:
             break
         img = Image.open(p).convert("RGB").resize((img_size, img_size), Image.LANCZOS)
@@ -323,8 +325,7 @@ def load_gallery(image_dir: Path, img_size: int, max_images: int, seed: int,
         if lmk is None:
             continue
         out.append((p.name, img, lmk))
-        if len(out) % 50 == 0:
-            print(f"    ... {len(out)} templates ({i + 1} files scanned)")
+        pbar.set_postfix(templates=len(out))
     return out
 
 
@@ -389,10 +390,10 @@ def main() -> None:
     S = args.img_size
     results: dict = {}
     per_transform_aeds: dict[str, list] = {}     # kept for the AUC computation
-    for tname, (tfn, is_geo) in transforms.items():
+    for tname, (tfn, is_geo) in tqdm(list(transforms.items()), desc="[*] transforms", unit="transform"):
         t0 = time.time()
         aeds, flips, det_fail = [], [], 0
-        for name, img, template in gallery:
+        for name, img, template in tqdm(gallery, desc=f"    {tname}", unit="img", leave=False):
             frame = tfn(img).resize((S, S), Image.LANCZOS)   # verifier's fixed input
             redet = ext.landmarks(frame)
             if redet is None:
@@ -425,7 +426,7 @@ def main() -> None:
     attack_stats = None
     if args.attack_dir is not None and args.attack_dir.is_dir():
         aeds, flips, matched = [], [], 0
-        for name, _, template in gallery:
+        for name, _, template in tqdm(gallery, desc="[*] attack-dir compare", unit="img"):
             ap_ = args.attack_dir / name
             if not ap_.exists():
                 continue

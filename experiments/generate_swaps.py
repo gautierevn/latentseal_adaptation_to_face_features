@@ -28,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from tqdm import tqdm
 
 warnings.filterwarnings("ignore", category=FutureWarning)   # insightface/skimage noise
 
@@ -88,9 +89,11 @@ def main() -> None:
             return atk.attack(victim, donor, tuple(int(c) for c in f.bbox), extractor)
 
     S = args.img_size
-    imgs = [Image.open(p).convert("RGB").resize((S, S), Image.LANCZOS) for p in paths]
+    imgs = [Image.open(p).convert("RGB").resize((S, S), Image.LANCZOS)
+            for p in tqdm(paths, desc="[*] loading images", unit="img")]
     n_ok, n_fail = 0, 0
-    for i, (path, victim) in enumerate(zip(paths, imgs)):
+    pbar = tqdm(list(enumerate(zip(paths, imgs))), desc=f"[*] {args.attack} swaps", unit="img")
+    for i, (path, victim) in pbar:
         if n_ok >= args.max_images:
             break
         out_path = args.out_dir / path.name
@@ -101,15 +104,14 @@ def main() -> None:
         try:
             fake = swap(victim, donor)
         except Exception as e:                            # noqa: BLE001
-            print(f"  [warn] swap failed on {path.name}: {e}")
+            pbar.write(f"  [warn] swap failed on {path.name}: {e}")
             fake = None
         if fake is None:
             n_fail += 1
             continue
         fake.save(out_path)
         n_ok += 1
-        if n_ok % 50 == 0:
-            print(f"    ... {n_ok} swaps written")
+        pbar.set_postfix(ok=n_ok, fail=n_fail)
 
     print(f"[*] Done: {n_ok} swaps -> {args.out_dir}  ({n_fail} failed)")
 

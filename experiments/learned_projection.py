@@ -32,6 +32,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))   # repo root
 
@@ -149,7 +150,8 @@ def train_head(head: nn.Module, embs, labels, sigma, epochs, lr, batch, seed) ->
     clf = CosineSoftmax(256, len(uniq))
     opt = torch.optim.Adam(list(head.parameters()) + list(clf.parameters()), lr=lr)
     n = len(x)
-    for ep in range(epochs):
+    pbar = tqdm(range(epochs), desc="[learned_projection] training", unit="epoch")
+    for ep in pbar:
         perm = torch.randperm(n)
         total, correct, loss_sum = 0, 0, 0.0
         for i in range(0, n, batch):
@@ -161,8 +163,7 @@ def train_head(head: nn.Module, embs, labels, sigma, epochs, lr, batch, seed) ->
             loss_sum += loss.item() * len(idx)
             correct += int((logits.argmax(1) == y[idx]).sum())
             total += len(idx)
-        if (ep + 1) % max(1, epochs // 5) == 0:
-            print(f"    epoch {ep+1:>3}/{epochs}  loss={loss_sum/total:.4f}  train-acc={correct/total:.3f}")
+        pbar.set_postfix(loss=f"{loss_sum/total:.4f}", acc=f"{correct/total:.3f}")
     head.eval()
     return head
 
