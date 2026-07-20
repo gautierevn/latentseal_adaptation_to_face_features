@@ -308,21 +308,33 @@ def score_and_save(name: str, wm_meta, donor_map, swap_fn, out_subdir: str,
         np.save(OUT_DIR / f"{name}_visible_genuine.npy", vg)
     if len(va):
         np.save(OUT_DIR / f"{name}_visible_attacked.npy", va)
+
+    summary = {"attack": name, "n_genuine": len(g), "n_impostor": len(imp)}
     print(f"  {name} done. Genuine={len(g)}  Impostor={len(imp)}")
     if len(imp):
+        summary["genuine_cos"]   = {"mean": float(g.mean()),   "std": float(g.std())}
+        summary["impostor_cos"]  = {"mean": float(imp.mean()), "std": float(imp.std())}
+        summary["delta_cos"]     = float(g.mean() - imp.mean())
         print(f"    genuine cos:        {g.mean():.4f} +/- {g.std():.4f}")
         print(f"    impostor cos:       {imp.mean():.4f} +/- {imp.std():.4f}  (vs original identity)")
         print(f"    delta cos:          {g.mean()-imp.mean():.4f}")
     if len(dn):
+        summary["donor_identity_cos"] = {"mean": float(dn.mean()), "std": float(dn.std()), "n": len(dn)}
         print(f"    donor-identity cos: {dn.mean():.4f} +/- {dn.std():.4f}  "
               f"(extracted payload vs donor's OWN clean-photo vector -- high = payload hijacked toward donor)")
     if len(vg):
+        summary["visible_genuine_cos"] = {"mean": float(vg.mean()), "std": float(vg.std()), "n": len(vg)}
         print(f"    visible (genuine):  {vg.mean():.4f} +/- {vg.std():.4f}  "
               f"(sanity check -- should be ~high, payload matches the face actually shown)")
     if len(va):
+        summary["visible_attacked_cos"] = {"mean": float(va.mean()), "std": float(va.std()), "n": len(va)}
         print(f"    visible (attacked): {va.mean():.4f} +/- {va.std():.4f}  "
               f"(THE key number -- low = watermark discriminates original vs. swapped identity; "
               f"high = it's just parroting whatever face is currently visible)")
+
+    with open(OUT_DIR / f"{name}_summary.json", "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"  Summary written -> {OUT_DIR / f'{name}_summary.json'}")
 
 
 def _gdown_file(file_id: str, out_path: Path) -> bool:
@@ -949,11 +961,19 @@ def run_flux_server(wm_meta, use_4bit=False) -> None:
     np.save(OUT_DIR / "flux_genuine.npy",  np.array(genuine_scores))
     np.save(OUT_DIR / "flux_impostor.npy", np.array(impostor_scores))
     g, imp = np.array(genuine_scores), np.array(impostor_scores)
+    summary = {"attack": "flux", "n_genuine": len(g), "n_impostor": len(imp)}
     print(f"  FLUX done. Genuine={len(g)}  Impostor={len(imp)}")
     if len(imp):
+        summary["genuine_cos"]  = {"mean": float(g.mean()),   "std": float(g.std())}
+        summary["impostor_cos"] = {"mean": float(imp.mean()), "std": float(imp.std())}
+        summary["delta_cos"]    = float(g.mean() - imp.mean())
         print(f"    genuine cos:  {g.mean():.4f} +/- {g.std():.4f}")
         print(f"    impostor cos: {imp.mean():.4f} +/- {imp.std():.4f}")
         print(f"    delta cos:    {g.mean()-imp.mean():.4f}")
+
+    with open(OUT_DIR / "flux_summary.json", "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"  Summary written -> {OUT_DIR / 'flux_summary.json'}")
 
 
 def parse_args():
