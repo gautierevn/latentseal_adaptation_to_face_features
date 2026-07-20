@@ -79,6 +79,20 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 from tqdm import tqdm
 
+# torch>=2.6 defaulted torch.load's weights_only to True. Every checkpoint this
+# script touches comes from a source we deliberately chose (official releases,
+# or gated weights obtained directly from the paper authors) -- not arbitrary
+# user uploads -- so the restriction is not protecting against anything here.
+# It breaks not just our own torch.load calls but also internal ones inside
+# the cloned upstream repos (SimSwap's fs_model.py, etc.) that predate this
+# change and pickle custom classes/argparse.Namespace. Patch the default back
+# to False globally instead of chasing every call site, ours and theirs.
+_torch_load_orig = torch.load
+def _torch_load_patched(*args, **kwargs):
+    kwargs.setdefault("weights_only", False)
+    return _torch_load_orig(*args, **kwargs)
+torch.load = _torch_load_patched
+
 WM_DIR      = Path("watermarked_images")
 GALLERY_DIR = Path("gallery_images")
 OUT_DIR     = Path("results")
