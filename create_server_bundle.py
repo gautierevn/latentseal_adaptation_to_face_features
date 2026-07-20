@@ -562,12 +562,18 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         print("[InfoSwap] Setup incomplete; skipping.")
         return
 
-    sys.path.insert(0, str(INFOSWAP_DIR))
+    # .resolve() to an absolute path: we chdir(INFOSWAP_DIR) below for the
+    # import (see comment there), and Python re-resolves *relative* sys.path
+    # entries against the CURRENT cwd at import time, not at insertion time
+    # -- a plain relative "InfoSwap" would then resolve to the wrong,
+    # doubly-nested "InfoSwap/InfoSwap/" once cwd has changed.
+    infoswap_abs = INFOSWAP_DIR.resolve()
+    sys.path.insert(0, str(infoswap_abs))
     # InfoSwap's own preprocess/mtcnn_pytorch/src/align_trans.py imports
     # "from mtcnn_pytorch.src..." (missing the "preprocess." prefix its
     # sibling mtcnn.py uses) -- a bug in their repo, not ours. Only resolves
     # if preprocess/ itself is also on sys.path.
-    sys.path.insert(0, str(INFOSWAP_DIR / "preprocess"))
+    sys.path.insert(0, str(infoswap_abs / "preprocess"))
     # utils.py instantiates MTCNN() at import time (a module-level side
     # effect we never wanted -- we use our own face detection), and its
     # PNet/RNet/ONet weight loads are hardcoded relative paths
