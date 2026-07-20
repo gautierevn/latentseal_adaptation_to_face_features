@@ -384,7 +384,10 @@ def setup_simswap() -> bool:
 
         found_ckpt_zip = next(dl_dir.rglob("checkpoints.zip"), None) if dl_dir.exists() else None
         if found_ckpt_zip:
-            shutil.unpack_archive(str(found_ckpt_zip), str(SIMSWAP_DIR))
+            # checkpoints.zip's internal paths are "people/..." with no
+            # wrapping "checkpoints/" folder -- unpack one level deeper than
+            # SIMSWAP_DIR so it lands at SimSwap/checkpoints/people/...
+            shutil.unpack_archive(str(found_ckpt_zip), str(SIMSWAP_DIR / "checkpoints"))
 
         if not (arcface_path.exists() and checkpoint.exists()):
             # Keep dl_dir around and show what actually landed -- gdown's folder
