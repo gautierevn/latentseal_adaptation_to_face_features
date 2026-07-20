@@ -639,6 +639,15 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
 
         Xt = to_512(target_crop).unsqueeze(0).to(DEVICE)
         Xs = to_512(donor_crop).unsqueeze(0).to(DEVICE)
+        # InfoSwap's own inference_demo.py loads images via cv2.imread (BGR)
+        # then wraps the raw array straight into PIL.Image.fromarray without
+        # converting color order -- so the pretrained encoder/generator were
+        # effectively trained on BGR-as-RGB tensors. Feed it true RGB (as we
+        # do via PIL) and the generator sees out-of-distribution input and
+        # collapses to a flat/black face. Replicate the swap (matches
+        # LIDMark's own InfoSwapModel wrapper) on the way in...
+        Xt = Xt[:, [2, 1, 0], :, :]
+        Xs = Xs[:, [2, 1, 0], :, :]
         B = 1
 
         with torch.no_grad():
@@ -670,6 +679,7 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
             Y = G(Xs_id, Xt_attr, Xt_attr_lamb)
             encoder.features = []
 
+        Y = Y[:, [2, 1, 0], :, :]   # ...and back to true RGB on the way out
         Y_img = ((Y[0].detach().cpu().clamp(-1, 1).numpy().transpose(1, 2, 0) * 0.5 + 0.5) * 255).astype(np.uint8)
         return paste_back(img_wm, Image.fromarray(Y_img), crop_bbox)
 
