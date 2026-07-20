@@ -372,13 +372,21 @@ def setup_simswap() -> bool:
         if found_ckpt_zip:
             shutil.unpack_archive(str(found_ckpt_zip), str(SIMSWAP_DIR))
 
-        shutil.rmtree(dl_dir, ignore_errors=True)
-
         if not (arcface_path.exists() and checkpoint.exists()):
+            # Keep dl_dir around and show what actually landed -- gdown's folder
+            # scrape silently drops/mis-saves large files often enough that
+            # "Download completed" does not mean the expected files exist.
+            if dl_dir.exists():
+                got = sorted(str(p.relative_to(dl_dir)) for p in dl_dir.rglob("*") if p.is_file())
+                print(f"  [SimSwap] gdown actually produced ({len(got)} files): {got or '(nothing)'}")
+            else:
+                print("  [SimSwap] gdown produced no output directory at all.")
             print(f"  Manually download from {SIMSWAP_DRIVE_FOLDER} :")
             print(f"    arcface_checkpoint.tar -> {arcface_path}")
             print(f"    checkpoints.zip        -> unzip into {SIMSWAP_DIR}/")
             return False
+
+        shutil.rmtree(dl_dir, ignore_errors=True)
     return True
 
 
