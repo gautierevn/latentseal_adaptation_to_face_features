@@ -586,7 +586,13 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         from modules.iib import IIB
         from modules.aii_generator import AII512
         from modules.decoder512 import UnetDecoder512
-        from preprocess.mtcnn import MTCNN
+        # utils.py's own module-level "mtcnn = MTCNN()" (see comment below)
+        # already ran successfully as a side effect of the aii_generator
+        # import above, inside this same chdir'd block -- reuse that
+        # instance rather than constructing a second one, which would run
+        # its weight-loading AFTER chdir has been reverted below and hit the
+        # identical relative-path FileNotFoundError all over again.
+        from utils import mtcnn as mtcnn_aligner
     except ImportError as e:
         print(f"[InfoSwap] Import failed after setup: {e}")
         return
@@ -598,8 +604,8 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
     # crop assumes that SPECIFIC canonical scale/position. A generic bbox crop
     # (what every other attack here uses fine) puts the face at a different
     # scale/position and the generator collapses to a flat/black region.
-    # Use InfoSwap's own aligner instead of approximating with insightface's.
-    mtcnn_aligner = MTCNN()
+    # Use InfoSwap's own aligner (mtcnn_aligner, imported above) instead of
+    # approximating with insightface's.
 
     from torchvision import transforms
 
