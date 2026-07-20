@@ -712,6 +712,21 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         Y = Y[:, [2, 1, 0], :, :]   # ...and back to true RGB on the way out
         Y_img = ((Y[0].detach().cpu().clamp(-1, 1).numpy().transpose(1, 2, 0) * 0.5 + 0.5) * 255).astype(np.uint8)
 
+        # DEBUG: dump the raw 512x512 generator output + its aligned inputs,
+        # BEFORE any warp-back/paste, for the first few images only. Lets us
+        # tell whether a black result comes from the generator itself or
+        # from the warp-back step -- two completely different bugs.
+        debug_dir = OUT_DIR / "debug_infoswap_raw"
+        if not hasattr(swap_fn, "_debug_count"):
+            swap_fn._debug_count = 0
+        if swap_fn._debug_count < 5:
+            os.makedirs(debug_dir, exist_ok=True)
+            n = swap_fn._debug_count
+            Image.fromarray(Y_img).save(debug_dir / f"{n:02d}_raw_Y.png")
+            target_crop.save(debug_dir / f"{n:02d}_aligned_target.png")
+            donor_crop.save(debug_dir / f"{n:02d}_aligned_donor.png")
+            swap_fn._debug_count += 1
+
         # Paste back using the REAL inverse alignment transform MTCNN gave us
         # (matches inference_demo.py's own un-warping), not a bbox guess.
         w, h = img_wm.size
