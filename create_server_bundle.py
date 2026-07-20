@@ -568,6 +568,13 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
     # sibling mtcnn.py uses) -- a bug in their repo, not ours. Only resolves
     # if preprocess/ itself is also on sys.path.
     sys.path.insert(0, str(INFOSWAP_DIR / "preprocess"))
+    # utils.py instantiates MTCNN() at import time (a module-level side
+    # effect we never wanted -- we use our own face detection), and its
+    # PNet/RNet/ONet weight loads are hardcoded relative paths
+    # ("./preprocess/mtcnn_pytorch/src/weights/*.npy") that assume CWD is
+    # InfoSwap's own repo root. chdir there just for the import, then back.
+    _cwd = os.getcwd()
+    os.chdir(INFOSWAP_DIR)
     try:
         from modules.encoder128 import Backbone128
         from modules.iib import IIB
@@ -576,6 +583,8 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
     except ImportError as e:
         print(f"[InfoSwap] Import failed after setup: {e}")
         return
+    finally:
+        os.chdir(_cwd)
 
     from torchvision import transforms
 
