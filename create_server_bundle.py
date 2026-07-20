@@ -99,6 +99,51 @@ def build_donor_map(gal_meta):
             for g in gal_meta if (GALLERY_DIR / g["filename"]).exists()}
 
 
+def load_donor_proj() -> dict:
+    \"\"\"identity -> (256,) unit-norm projected vector, from the SAME embed run
+    that produced z_stored -- i.e. the donor's own canonical identity vector,
+    computed straight from their gallery photo (no attack involved). Lets us
+    check whether a swap's extracted payload drifted TOWARD the donor's
+    identity, not just away from the original's.\"\"\"
+    gallery_proj = np.load("gallery_proj.npy")
+    gallery_ids = np.load("gallery_ids.npy", allow_pickle=True)
+    return {str(gid): gallery_proj[i] / (np.linalg.norm(gallery_proj[i]) + 1e-10)
+            for i, gid in enumerate(gallery_ids)}
+
+
+def load_visible_id_fn():
+    \"\"\"
+    Builds visible_id(img) -> unit-norm (256,) vector | None: the SAME
+    extractor + projection pipeline.py embed used, re-run on whatever face is
+    CURRENTLY visible in an image. This is Protocol B (see
+    experiments/protocol_b_benign.py): the question it answers is whether
+    LatentSeal is usable as an identity-verification signal at all --
+    cos(z_extracted, z_visible) should be HIGH on a genuine image (the
+    watermark's payload matches the face actually in the picture) and LOW
+    after a face swap (the payload does NOT just parrot whatever face is
+    currently shown, so a mismatch positively flags tampering instead of
+    silently re-encoding the attacker's identity as if it were legitimate).
+    \"\"\"
+    import pickle
+    from feature_extractors import get_feature_extractor
+
+    with open("run_config.json") as f:
+        config = json.load(f)
+    extractor = get_feature_extractor(config["extractor"])
+    with open("projection.pkl", "rb") as f:
+        proj = pickle.load(f)
+
+    def visible_id(img: Image.Image):
+        res = extractor.extract(img)
+        if res is None:
+            return None
+        emb, _ = res
+        z = proj(torch.from_numpy(emb)).numpy()
+        return z / (np.linalg.norm(z) + 1e-10)
+
+    return visible_id
+
+
 # ---------------------------------------------------------------------------
 # Shared face-detection / crop-paste-back helpers
 # (avoids depending on each upstream repo's own bundled face aligner, which
@@ -156,19 +201,37 @@ def paste_back(orig: Image.Image, fake_crop: Image.Image, crop_bbox) -> Image.Im
     return result
 
 
-def score_and_save(name: str, wm_meta, donor_map, swap_fn, out_subdir: str) -> None:
+def score_and_save(name: str, wm_meta, donor_map, swap_fn, out_subdir: str,
+                   donor_proj: dict | None = None, visible_id_fn=None) -> None:
     \"\"\"
     Shared per-attack loop: for every watermarked image with a resolvable donor,
     compute the genuine (no-attack) score, apply swap_fn(img_wm, donor_img, meta)
     -> PIL.Image | None, then the post-attack (impostor) score. Saves
     <name>_genuine.npy / <name>_impostor.npy and prints a summary, matching
     attacks.evaluate_attack()'s scoring convention.
+
+    If donor_proj is given (identity -> canonical projected vector, from
+    load_donor_proj()), also scores cos(z_fake, donor's own clean-photo
+    vector) -- saved as <name>_donor.npy.
+
+    If visible_id_fn is given (from load_visible_id_fn()), scores THE
+    question this whole pipeline exists to answer -- is the watermark usable
+    as an identity-verification signal at all:
+        cos(z_extracted, z_visible)   where z_visible is re-extracted from
+                                       whatever face is CURRENTLY in the image
+    On the genuine image this should be HIGH (payload matches the face
+    that's actually shown). On the attacked image this should be LOW -- if
+    it stays high, the extracted payload is just parroting whatever face is
+    currently visible instead of discriminating original vs. new identity,
+    which would make it useless for catching a swap. Saved as
+    <name>_visible_genuine.npy / <name>_visible_attacked.npy.
     \"\"\"
     import latseal as ls
     out_dir = OUT_DIR / out_subdir
     os.makedirs(out_dir, exist_ok=True)
 
-    genuine_scores, impostor_scores = [], []
+    genuine_scores, impostor_scores, donor_scores = [], [], []
+    visible_genuine_scores, visible_attacked_scores = [], []
     pbar = tqdm(list(enumerate(wm_meta)), desc=name, unit="img")
     for i, meta in pbar:
         wm_path = WM_DIR / meta["filename"]
@@ -185,7 +248,12 @@ def score_and_save(name: str, wm_meta, donor_map, swap_fn, out_subdir: str) -> N
         z = z / (np.linalg.norm(z) + 1e-10)
 
         z_auth = ls.detect(img_wm, secret_key=meta["secret_key"]).detach().cpu().numpy()
-        genuine_scores.append(float(np.dot(z, z_auth) / (np.linalg.norm(z_auth) + 1e-10)))
+        z_auth_unit = z_auth / (np.linalg.norm(z_auth) + 1e-10)
+        genuine_scores.append(float(np.dot(z, z_auth_unit)))
+        if visible_id_fn is not None:
+            z_vis_genuine = visible_id_fn(img_wm)
+            if z_vis_genuine is not None:
+                visible_genuine_scores.append(float(np.dot(z_auth_unit, z_vis_genuine)))
 
         try:
             fake_img = swap_fn(img_wm, donor_img, meta)
@@ -193,23 +261,54 @@ def score_and_save(name: str, wm_meta, donor_map, swap_fn, out_subdir: str) -> N
                 raise ValueError("swap_fn returned None (no face detected)")
             fake_img.save(out_dir / meta["filename"])
             z_fake = ls.detect(fake_img, secret_key=meta["secret_key"]).detach().cpu().numpy()
-            impostor_scores.append(float(np.dot(z, z_fake) / (np.linalg.norm(z_fake) + 1e-10)))
+            z_fake_unit = z_fake / (np.linalg.norm(z_fake) + 1e-10)
+            impostor_scores.append(float(np.dot(z, z_fake_unit)))
+            if donor_proj is not None and donor_id in donor_proj:
+                donor_scores.append(float(np.dot(donor_proj[donor_id], z_fake_unit)))
+            if visible_id_fn is not None:
+                z_vis_attacked = visible_id_fn(fake_img)
+                if z_vis_attacked is not None:
+                    visible_attacked_scores.append(float(np.dot(z_fake_unit, z_vis_attacked)))
         except Exception as e:
             pbar.write(f"  [warn] {name} img {i}: {e}")
 
+        postfix = {}
         if impostor_scores:
-            pbar.set_postfix(genuine=f"{np.mean(genuine_scores):.3f}",
-                              impostor=f"{np.mean(impostor_scores):.3f}",
-                              fails=i + 1 - len(impostor_scores))
+            postfix["genuine"] = f"{np.mean(genuine_scores):.3f}"
+            postfix["impostor"] = f"{np.mean(impostor_scores):.3f}"
+            postfix["fails"] = i + 1 - len(impostor_scores)
+        if donor_scores:
+            postfix["donor_id"] = f"{np.mean(donor_scores):.3f}"
+        if visible_attacked_scores:
+            postfix["vis_atk"] = f"{np.mean(visible_attacked_scores):.3f}"
+        if postfix:
+            pbar.set_postfix(**postfix)
 
-    g, imp = np.array(genuine_scores), np.array(impostor_scores)
+    g, imp, dn = np.array(genuine_scores), np.array(impostor_scores), np.array(donor_scores)
+    vg, va = np.array(visible_genuine_scores), np.array(visible_attacked_scores)
     np.save(OUT_DIR / f"{name}_genuine.npy",  g)
     np.save(OUT_DIR / f"{name}_impostor.npy", imp)
+    if len(dn):
+        np.save(OUT_DIR / f"{name}_donor.npy", dn)
+    if len(vg):
+        np.save(OUT_DIR / f"{name}_visible_genuine.npy", vg)
+    if len(va):
+        np.save(OUT_DIR / f"{name}_visible_attacked.npy", va)
     print(f"  {name} done. Genuine={len(g)}  Impostor={len(imp)}")
     if len(imp):
-        print(f"    genuine cos:  {g.mean():.4f} +/- {g.std():.4f}")
-        print(f"    impostor cos: {imp.mean():.4f} +/- {imp.std():.4f}")
-        print(f"    delta cos:    {g.mean()-imp.mean():.4f}")
+        print(f"    genuine cos:        {g.mean():.4f} +/- {g.std():.4f}")
+        print(f"    impostor cos:       {imp.mean():.4f} +/- {imp.std():.4f}  (vs original identity)")
+        print(f"    delta cos:          {g.mean()-imp.mean():.4f}")
+    if len(dn):
+        print(f"    donor-identity cos: {dn.mean():.4f} +/- {dn.std():.4f}  "
+              f"(extracted payload vs donor's OWN clean-photo vector -- high = payload hijacked toward donor)")
+    if len(vg):
+        print(f"    visible (genuine):  {vg.mean():.4f} +/- {vg.std():.4f}  "
+              f"(sanity check -- should be ~high, payload matches the face actually shown)")
+    if len(va):
+        print(f"    visible (attacked): {va.mean():.4f} +/- {va.std():.4f}  "
+              f"(THE key number -- low = watermark discriminates original vs. swapped identity; "
+              f"high = it's just parroting whatever face is currently visible)")
 
 
 def _gdown_file(file_id: str, out_path: Path) -> bool:
@@ -283,7 +382,7 @@ def setup_simswap() -> bool:
     return True
 
 
-def run_simswap(wm_meta, donor_map) -> None:
+def run_simswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> None:
     \"\"\"
     Real SimSwap inference (models.models.create_model + netArc identity
     embedding), aligned via insightface's standard 5-point ArcFace template
@@ -369,7 +468,7 @@ def run_simswap(wm_meta, donor_map) -> None:
         blended = warped.astype(np.float32) * mask_warp + orig * (1 - mask_warp)
         return Image.fromarray(blended.clip(0, 255).astype(np.uint8))
 
-    score_and_save("simswap", wm_meta, donor_map, swap_fn, "deepfakes_simswap")
+    score_and_save("simswap", wm_meta, donor_map, swap_fn, "deepfakes_simswap", donor_proj, visible_id_fn)
 
 
 # ---------------------------------------------------------------------------
@@ -420,7 +519,7 @@ def setup_infoswap() -> bool:
     return True
 
 
-def run_infoswap(wm_meta, donor_map) -> None:
+def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> None:
     \"\"\"InfoSwap identity swap via its information-bottleneck disentanglement.\"\"\"
     if not setup_infoswap():
         print("[InfoSwap] Setup incomplete; skipping.")
@@ -523,7 +622,7 @@ def run_infoswap(wm_meta, donor_map) -> None:
         Y_img = ((Y[0].detach().cpu().clamp(-1, 1).numpy().transpose(1, 2, 0) * 0.5 + 0.5) * 255).astype(np.uint8)
         return paste_back(img_wm, Image.fromarray(Y_img), crop_bbox)
 
-    score_and_save("infoswap", wm_meta, donor_map, swap_fn, "deepfakes_infoswap")
+    score_and_save("infoswap", wm_meta, donor_map, swap_fn, "deepfakes_infoswap", donor_proj, visible_id_fn)
 
 
 # ---------------------------------------------------------------------------
@@ -557,7 +656,7 @@ def setup_uniface() -> bool:
     return ckpt_path.exists()
 
 
-def run_uniface(wm_meta, donor_map) -> None:
+def run_uniface(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> None:
     \"\"\"
     UniFace swap. Its official generate_swap.Model reads network hyperparams
     off a module-level `args` global set inside generate_swap.py's own
@@ -625,7 +724,7 @@ def run_uniface(wm_meta, donor_map) -> None:
         fake_img = Image.fromarray(fake_img.astype(np.uint8))
         return paste_back(img_wm, fake_img, crop_bbox)
 
-    score_and_save("uniface", wm_meta, donor_map, swap_fn, "deepfakes_uniface")
+    score_and_save("uniface", wm_meta, donor_map, swap_fn, "deepfakes_uniface", donor_proj, visible_id_fn)
 
 
 # ---------------------------------------------------------------------------
@@ -672,7 +771,7 @@ def setup_stargan() -> bool:
     return all((STARGAN_DIR / p).exists() for p in STARGAN_URLS)
 
 
-def run_stargan(wm_meta, donor_map) -> None:
+def run_stargan(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> None:
     \"\"\"
     StarGAN-v2 reference-guided synthesis: the watermarked image supplies
     pose/structure (x_src), the donor supplies style (x_ref). Domain label
@@ -736,7 +835,7 @@ def run_stargan(wm_meta, donor_map) -> None:
         fake_img = Image.fromarray(fake_img.astype(np.uint8))
         return paste_back(img_wm, fake_img, crop_bbox)
 
-    score_and_save("stargan", wm_meta, donor_map, swap_fn, "deepfakes_stargan")
+    score_and_save("stargan", wm_meta, donor_map, swap_fn, "deepfakes_stargan", donor_proj, visible_id_fn)
 
 
 # ---------------------------------------------------------------------------
@@ -844,17 +943,24 @@ if __name__ == "__main__":
     args = parse_args()
     wm_meta, gal_meta = load_meta()
     donor_map = build_donor_map(gal_meta)
+    donor_proj = load_donor_proj()
+    try:
+        visible_id_fn = load_visible_id_fn()
+    except Exception as e:
+        print(f"[warn] could not load extractor/projection for the 'visible identity' "
+              f"metric ({e}) -- attacks will run without it.")
+        visible_id_fn = None
     print(f"Loaded {len(wm_meta)} watermarked images, {len(donor_map)} donors.")
 
     run_all = args.attack == "all"
     if run_all or args.attack == "simswap":
-        run_simswap(wm_meta, donor_map)
+        run_simswap(wm_meta, donor_map, donor_proj, visible_id_fn)
     if run_all or args.attack == "infoswap":
-        run_infoswap(wm_meta, donor_map)
+        run_infoswap(wm_meta, donor_map, donor_proj, visible_id_fn)
     if run_all or args.attack == "uniface":
-        run_uniface(wm_meta, donor_map)
+        run_uniface(wm_meta, donor_map, donor_proj, visible_id_fn)
     if run_all or args.attack == "stargan":
-        run_stargan(wm_meta, donor_map)
+        run_stargan(wm_meta, donor_map, donor_proj, visible_id_fn)
     if run_all or args.attack == "flux":
         run_flux_server(wm_meta, use_4bit=args.flux_4bit)
 """)
@@ -905,8 +1011,12 @@ def create_bundle() -> None:
         RESULTS_DIR / "gallery_meta.json",
         RESULTS_DIR / "gallery_proj.npy",
         RESULTS_DIR / "gallery_ids.npy",
+        RESULTS_DIR / "projection.pkl",
+        RESULTS_DIR / "run_config.json",
         RESULTS_DIR / "watermarked_images",
         RESULTS_DIR / "gallery_images",
+        Path("feature_extractors.py"),
+        Path("projections.py"),
     ]
     missing = [str(p) for p in needed if not p.exists()]
     if missing:
@@ -927,10 +1037,16 @@ def create_bundle() -> None:
         for img_path in sorted(gal_dir.glob("*.png")):
             zf.write(img_path, f"gallery_images/{img_path.name}")
 
-        # Metadata / numpy
+        # Metadata / numpy / projection (needed to recompute "visible identity"
+        # vectors on the server -- see load_visible_id_fn() in server_attack.py)
         for fname in ("wm_metadata.json", "gallery_meta.json",
-                      "gallery_proj.npy", "gallery_ids.npy"):
+                      "gallery_proj.npy", "gallery_ids.npy",
+                      "projection.pkl", "run_config.json"):
             zf.write(RESULTS_DIR / fname, fname)
+
+        # Repo modules needed to unpickle projection.pkl / re-run the extractor
+        zf.write(Path("feature_extractors.py"), "feature_extractors.py")
+        zf.write(Path("projections.py"),        "projections.py")
 
         # Scripts
         zf.writestr("server_attack.py",        SERVER_ATTACK_PY)
