@@ -1,10 +1,25 @@
 """
-attacks.py  –  Three deepfake / face-swap attacks for watermark stress-testing
+attacks.py  –  Deepfake / face-swap attacks for watermark stress-testing
 ===============================================================================
 
 Attack 1  InswapperAttack    InsightFace inswapper_128 ONNX GAN swap
 Attack 2  FluxInpaintAttack  FLUX.1-dev diffusion face regeneration (4-bit local)
-Attack 3  SimSwapAttack      SimSwap neural swap  (server bundle only)
+Attack 3  SimSwapAttack      SimSwap neural swap        (server bundle only)
+Attack 4  InfoSwapAttack     InfoSwap identity swap      (server bundle only)
+Attack 5  UniFaceAttack      UniFace reenact+swap        (server bundle only)
+Attack 6  StarGANv2Attack    StarGAN-v2 reference synth  (server bundle only)
+
+Attacks 3-6 are the deepfake generators used as baselines by the LampMark
+(wangty1/LampMark) and LIDMark (vpsg-research/LIDMark) watermarking papers:
+    SimSwap, InfoSwap, UniFace, StarGAN-v2   – shared by both papers
+    CSCS                                      – LIDMark only
+    E4S, StyleMask, HyperReenact              – LampMark only
+None of them are self-contained downloads like inswapper_128 – each requires
+cloning the method's own upstream repo and placing pretrained checkpoints
+(some gated behind a manual request form, e.g. InfoSwap). That setup is too
+heavy for a local dev box, so – like SimSwapAttack – these are stubs here;
+the real implementation lives in create_server_bundle.py / server_attack.py
+for a dedicated GPU server.
 
 Local run (RTX 5070 Ti 16 GB):
     attack1 = InswapperAttack()
@@ -12,7 +27,7 @@ Local run (RTX 5070 Ti 16 GB):
     result  = attack1.attack(wm_img, donor_img, face_app)
     result2 = attack2.attack(wm_img, face_bbox)
 
-Server bundle:
+Server bundle (SimSwap / InfoSwap / UniFace / StarGAN-v2 / FLUX full bf16):
     python create_server_bundle.py          # zips watermarked images + script
 """
 
@@ -284,12 +299,112 @@ class SimSwapAttack:
     def attack(self, *args, **kwargs):
         raise NotImplementedError(
             "SimSwap is not set up locally. "
-            "Run: python create_server_bundle.py  →  unzip on server  →  bash run.sh"
+            "Run: python create_server_bundle.py  →  unzip on server  →  "
+            "bash run.sh --attack simswap"
         )
 
 
 # ---------------------------------------------------------------------------
-# Attack 4 – Proxy paste  (crude baseline, no GPU/models beyond the extractor)
+# Attack 4 – InfoSwap  (server bundle stub)
+# ---------------------------------------------------------------------------
+
+class InfoSwapAttack:
+    """
+    InfoSwap face swap (GGGHSL/InfoSwap-master, CVPR 2021).
+
+    Information-bottleneck-disentangled identity swap. Used as the unseen
+    (test-only) deepfake generator in LIDMark and as a training/eval target
+    in LampMark.
+
+    Pretrained weights are NOT publicly downloadable: the authors require an
+    emailed request ("APPLY FOR MODELS" to grace.heseri@gmail.com from an
+    institutional address) before releasing checkpoints_512/*.pth and the
+    IR-SE50 encoder weights. See server_attack.py's setup_infoswap() for the
+    exact files/paths expected once you have them.
+
+    This stub raises NotImplementedError locally and is fully implemented
+    in server_bundle/server_attack.py.
+    """
+
+    def is_available(self) -> bool:
+        return False
+
+    def attack(self, *args, **kwargs):
+        raise NotImplementedError(
+            "InfoSwap is not set up locally. "
+            "Run: python create_server_bundle.py  →  unzip on server  →  "
+            "bash run.sh --attack infoswap"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Attack 5 – UniFace  (server bundle stub)
+# ---------------------------------------------------------------------------
+
+class UniFaceAttack:
+    """
+    UniFace face swap (xc-csc101/UniFace, ECCV 2022).
+
+    Unified reenactment + swapping framework (StyleMapGAN-based encoder/
+    generator). Used as a training/eval baseline in both LampMark and
+    LIDMark.
+
+    Pretrained "swap" checkpoint is on Google Drive (publicly shared, no
+    request form): see server_attack.py's setup_uniface() which fetches it
+    via gdown. Requires CUDA (the official inference path runs the model in
+    fp16 and has no CPU fallback).
+
+    This stub raises NotImplementedError locally and is fully implemented
+    in server_bundle/server_attack.py.
+    """
+
+    def is_available(self) -> bool:
+        return False
+
+    def attack(self, *args, **kwargs):
+        raise NotImplementedError(
+            "UniFace is not set up locally. "
+            "Run: python create_server_bundle.py  →  unzip on server  →  "
+            "bash run.sh --attack uniface"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Attack 6 – StarGAN-v2  (server bundle stub)
+# ---------------------------------------------------------------------------
+
+class StarGANv2Attack:
+    """
+    StarGAN-v2 reference-guided synthesis (clovaai/stargan-v2, CVPR 2020).
+
+    Used as a training/eval baseline in both LampMark and LIDMark. Note this
+    is a domain-conditioned style-transfer/reenactment method, not a
+    donor-identity swap like the others: the "attack" restyles the face
+    toward a reference image's domain (e.g. the CelebA-HQ male/female split)
+    rather than transplanting a specific identity.
+
+    Pretrained CelebA-HQ checkpoint + face-alignment (wing) weights are
+    public, direct-download Dropbox links (no login/gating) – the only one
+    of these four that's fully auto-downloadable. See server_attack.py's
+    setup_stargan().
+
+    This stub raises NotImplementedError locally and is fully implemented
+    in server_bundle/server_attack.py.
+    """
+
+    def is_available(self) -> bool:
+        return False
+
+    def attack(self, *args, **kwargs):
+        raise NotImplementedError(
+            "StarGAN-v2 is not set up locally. "
+            "Run: python create_server_bundle.py  →  unzip on server  →  "
+            "bash run.sh --attack stargan"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Attack 7 – Proxy paste  (crude baseline, no GPU/models beyond the extractor)
 # ---------------------------------------------------------------------------
 
 class ProxyPasteAttack:
