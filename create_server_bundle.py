@@ -440,7 +440,8 @@ def run_infoswap(wm_meta, donor_map) -> None:
 
     encoder = Backbone128(50, 0.6, "ir_se").eval().to(DEVICE)
     encoder.load_state_dict(
-        torch.load(INFOSWAP_DIR / "modules" / "model_128_ir_se50.pth", map_location=DEVICE), strict=True)
+        torch.load(INFOSWAP_DIR / "modules" / "model_128_ir_se50.pth", map_location=DEVICE,
+                   weights_only=False), strict=True)
 
     with torch.no_grad():
         _ = encoder(torch.rand(1, 3, 128, 128).to(DEVICE), cache_feats=True)
@@ -450,19 +451,23 @@ def run_infoswap(wm_meta, donor_map) -> None:
 
     iib = IIB(in_c, out_c_list, DEVICE, smooth=True, kernel_size=1).eval()
     iib.load_state_dict(torch.load(
-        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_I.pth", map_location=DEVICE))
+        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_I.pth",
+        map_location=DEVICE, weights_only=False))
 
     G = AII512().eval().to(DEVICE)
     G.load_state_dict(torch.load(
-        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_G.pth", map_location=DEVICE), strict=True)
+        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_G.pth",
+        map_location=DEVICE, weights_only=False), strict=True)
     decoder = UnetDecoder512().eval().to(DEVICE)
     decoder.load_state_dict(torch.load(
-        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_E.pth", map_location=DEVICE), strict=True)
+        INFOSWAP_DIR / "checkpoints_512" / "w_kernel_smooth" / "ckpt_ks_E.pth",
+        map_location=DEVICE, weights_only=False), strict=True)
 
     param_dict = []
     min_std = torch.tensor(0.01, device=DEVICE)
     for i in range(INFOSWAP_N + 1):
-        state = torch.load(INFOSWAP_DIR / "modules" / "weights128" / f"readout_layer{i}.pth", map_location=DEVICE)
+        state = torch.load(INFOSWAP_DIR / "modules" / "weights128" / f"readout_layer{i}.pth",
+                           map_location=DEVICE, weights_only=False)
         n_samples = state["n_samples"].float()
         std = torch.sqrt(state["s"] / (n_samples - 1)).to(DEVICE)
         active = (state["neuron_nonzero"].float() / n_samples) > 0.01
@@ -579,7 +584,10 @@ def run_uniface(wm_meta, donor_map) -> None:
     from torchvision import transforms
 
     ckpt_path = UNIFACE_DIR / "session" / "swap" / "checkpoints" / "500000.pt"
-    ckpt = torch.load(str(ckpt_path), map_location=DEVICE)
+    # weights_only=False: this checkpoint bundles an argparse.Namespace (train_args),
+    # which torch>=2.6's default weights_only=True unpickler rejects. Trusted source
+    # (UniFace's own official Google Drive release, fetched by setup_uniface() above).
+    ckpt = torch.load(str(ckpt_path), map_location=DEVICE, weights_only=False)
     train_args = ckpt["train_args"]
     args = SimpleNamespace(mixing_type="examples", inter="pair", ckpt=str(ckpt_path),
                            test_path="examples/img/", test_txt_path="examples/pair_swap.txt",
@@ -696,7 +704,7 @@ def run_stargan(wm_meta, donor_map) -> None:
     solver = Solver(args)
 
     ckpt_path = Path(args.checkpoint_dir) / f"{args.resume_iter:06d}_nets_ema.ckpt"
-    ckpt = torch.load(str(ckpt_path), map_location=DEVICE)
+    ckpt = torch.load(str(ckpt_path), map_location=DEVICE, weights_only=False)
     solver.nets_ema.generator.module.load_state_dict(ckpt["generator"], strict=False)
     solver.nets_ema.mapping_network.module.load_state_dict(ckpt["mapping_network"])
     solver.nets_ema.style_encoder.module.load_state_dict(ckpt["style_encoder"])
