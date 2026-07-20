@@ -697,7 +697,14 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
 
                 Rt, lam_t = R[B:], lam[B:]
                 Rs = R[:B]
-                m_s, std_s = torch.mean(Rs, dim=0), torch.std(Rs, dim=0)
+                # NOT a typo: reference inference_demo.py uses torch.mean for
+                # BOTH m_s and std_s here (not torch.std). With B=1 (a single
+                # source image per call, same as here), genuine torch.std
+                # along dim=0 has a single sample -- degrees of freedom <= 0,
+                # unbiased variance divides by (n-1)=0 -> NaN -> poisons
+                # eps_s -> Xt_feats -> decoder -> generator -> a NaN/black Y.
+                # We "fixed" this once, thinking it was their typo; it isn't.
+                m_s, std_s = torch.mean(Rs, dim=0), torch.mean(Rs, dim=0)
                 eps_s = torch.randn(size=Rt.shape, device=Rt.device) * std_s + m_s
                 Xt_feats.append(Rt * (1. - lam_t) + lam_t * eps_s)
                 Xt_lambda.append(lam_t)
