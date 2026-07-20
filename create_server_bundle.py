@@ -586,11 +586,20 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         from modules.iib import IIB
         from modules.aii_generator import AII512
         from modules.decoder512 import UnetDecoder512
+        from preprocess.mtcnn import MTCNN
     except ImportError as e:
         print(f"[InfoSwap] Import failed after setup: {e}")
         return
     finally:
         os.chdir(_cwd)
+
+    # InfoSwap's encoder/generator were trained on MTCNN-aligned 512x512 faces
+    # (see inference_demo.py) -- the encoder's hardcoded [:, :, 37:475, 37:475]
+    # crop assumes that SPECIFIC canonical scale/position. A generic bbox crop
+    # (what every other attack here uses fine) puts the face at a different
+    # scale/position and the generator collapses to a flat/black region.
+    # Use InfoSwap's own aligner instead of approximating with insightface's.
+    mtcnn_aligner = MTCNN()
 
     from torchvision import transforms
 
@@ -635,13 +644,22 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
         transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)),
     ])
 
+    def _mtcnn_align(img: Image.Image, reverse: bool = False):
+        \"\"\"Returns (aligned_512_crop, tfm_inv | None), or (None, None) if no face.\"\"\"
+        out = mtcnn_aligner.align_multi(img, min_face_size=64., thresholds=[0.6, 0.7, 0.8],
+                                        factor=0.707, crop_size=(512, 512), reverse=reverse)
+        if out is None:
+            return None, None
+        if reverse:
+            faces, tfm_invs, boxes = out
+            return faces[0], tfm_invs[0]
+        return out[0], None
+
     def swap_fn(img_wm: Image.Image, donor_img: Image.Image, meta):
-        target_face = detect_face(img_wm)
-        donor_face  = detect_face(donor_img)
-        if target_face is None or donor_face is None:
+        target_crop, tfm_inv = _mtcnn_align(img_wm, reverse=True)
+        donor_crop, _        = _mtcnn_align(donor_img, reverse=False)
+        if target_crop is None or donor_crop is None:
             return None
-        target_crop, crop_bbox = bbox_crop(img_wm, tuple(int(c) for c in target_face.bbox))
-        donor_crop, _          = bbox_crop(donor_img, tuple(int(c) for c in donor_face.bbox))
 
         Xt = to_512(target_crop).unsqueeze(0).to(DEVICE)
         Xs = to_512(donor_crop).unsqueeze(0).to(DEVICE)
@@ -687,7 +705,19 @@ def run_infoswap(wm_meta, donor_map, donor_proj=None, visible_id_fn=None) -> Non
 
         Y = Y[:, [2, 1, 0], :, :]   # ...and back to true RGB on the way out
         Y_img = ((Y[0].detach().cpu().clamp(-1, 1).numpy().transpose(1, 2, 0) * 0.5 + 0.5) * 255).astype(np.uint8)
-        return paste_back(img_wm, Image.fromarray(Y_img), crop_bbox)
+
+        # Paste back using the REAL inverse alignment transform MTCNN gave us
+        # (matches inference_demo.py's own un-warping), not a bbox guess.
+        w, h = img_wm.size
+        warped = cv2.warpAffine(Y_img, tfm_inv.astype(np.float32), (w, h), borderValue=0)
+        mask = np.zeros((512, 512), dtype=np.uint8)
+        cv2.ellipse(mask, (256, 256), (230, 230), 0, 0, 360, 255, -1)
+        mask = cv2.GaussianBlur(mask, (0, 0), 512 * 0.03)
+        mask_warp = cv2.warpAffine(mask, tfm_inv.astype(np.float32), (w, h), borderValue=0).astype(np.float32) / 255.0
+        mask_warp = mask_warp[..., None]
+        orig = np.array(img_wm).astype(np.float32)
+        blended = warped.astype(np.float32) * mask_warp + orig * (1 - mask_warp)
+        return Image.fromarray(blended.clip(0, 255).astype(np.uint8))
 
     score_and_save("infoswap", wm_meta, donor_map, swap_fn, "deepfakes_infoswap", donor_proj, visible_id_fn)
 
