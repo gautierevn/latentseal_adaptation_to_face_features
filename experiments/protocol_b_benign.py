@@ -127,6 +127,19 @@ def score_set(images: list[tuple[Image.Image, dict]], extractor, proj, tag: str)
             "n": len(images)}
 
 
+RAW_DIR = ANALYSIS_DIR / "protocol_b_raw"
+
+
+def save_raw(tag: str, s: dict) -> None:
+    """Persist the raw per-image score arrays a `tag` condition produced, so
+    thresholds/FAR/miss-rate can be recomputed later (experiments/
+    protocol_b_rethreshold.py) without re-running the expensive scoring pass.
+    """
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    np.save(RAW_DIR / f"{tag}_A.npy", s["A"])
+    np.save(RAW_DIR / f"{tag}_B.npy", s["B"])
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -165,6 +178,7 @@ def main() -> None:
     # ── clean baseline + thresholds ─────────────────────────────────────────
     print("\nScoring CLEAN images (calibration set) ...")
     clean = score_set(base_images, extractor, proj, "clean")
+    save_raw("clean", clean)
     tau = {proto: float(np.percentile(clean[proto], args.percentile))
            for proto in ("A", "B")}
     print(f"  clean A: {clean['A'].mean():.4f} ± {clean['A'].std():.4f}   "
@@ -183,6 +197,7 @@ def main() -> None:
     for name, fn in tqdm(list(PERTURBATIONS.items()), desc="perturbations", unit="cond"):
         perturbed = [(fn(img), meta) for img, meta in base_images]
         s = score_set(perturbed, extractor, proj, name)
+        save_raw(f"cond_{name}", s)
         far_a = float(np.mean(s["A"] < tau["A"])) if len(s["A"]) else float("nan")
         far_b = float(np.mean(s["B"] < tau["B"])) if len(s["B"]) else float("nan")
         d_b   = float(s["B"].mean() - clean["B"].mean()) if len(s["B"]) else float("nan")
@@ -218,6 +233,7 @@ def main() -> None:
                       for m in wm_meta if (atk_dir / m["filename"]).exists()]
         print(f"\nScoring ATTACKED images from {atk_dir} ({len(atk_images)}) ...")
         s = score_set(atk_images, extractor, proj, tag)
+        save_raw(f"attacked_{tag}", s)
         miss_a = float(np.mean(s["A"] >= tau["A"])) if len(s["A"]) else float("nan")
         miss_b = float(np.mean(s["B"] >= tau["B"])) if len(s["B"]) else float("nan")
         attacked_report = dict(report)   # shallow copy: shares clean/conditions/thresholds
