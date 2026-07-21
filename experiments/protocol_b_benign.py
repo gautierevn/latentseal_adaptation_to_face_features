@@ -135,8 +135,12 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Protocol B benign-perturbation false-alarm benchmark")
     p.add_argument("--percentile", type=float, default=1.0,
                    help="threshold = this percentile of CLEAN genuine scores (default 1.0)")
-    p.add_argument("--attack-dir", default="",
-                   help="optional attacked-image dir for context miss rates")
+    p.add_argument("--attack-dir", nargs="*", default=[],
+                   help="one or more attacked-image dirs for context miss rates. "
+                        "The clean+perturbation calibration (the expensive part) is "
+                        "computed ONCE and reused across all of them, and each gets "
+                        "its own output file -- pass every attack dir in a single "
+                        "invocation rather than calling this once per attack.")
     p.add_argument("--limit", type=int, default=0, help="cap number of images (0 = all)")
     args = p.parse_args()
 
@@ -192,16 +196,32 @@ def main() -> None:
               f"{(s['B'].mean() if len(s['B']) else float('nan')):>8.4f} {d_b:>+10.4f} "
               f"{far_b:>7.2%} {s['det_fail']:>6}/{s['n']}")
 
-    # ── optional attacked context ────────────────────────────────────────────
-    if args.attack_dir:
-        atk_dir = Path(args.attack_dir)
+    # Base (clean + perturbation-sweep) result, independent of any attack --
+    # always saved on its own so a no-attack-dir run is still useful, and so
+    # each per-attack file below doesn't need to duplicate it to be self-
+    # contained (it's inlined into each anyway, but this is the canonical copy).
+    base_out = ANALYSIS_DIR / "protocol_b_benign_base.json"
+    with open(base_out, "w") as f:
+        json.dump(report, f, indent=2)
+    print(f"\nSaved base (clean + perturbations) → {base_out}")
+
+    worst = max(report["conditions"].items(),
+                key=lambda kv: (kv[1]["B_far"] if kv[1]["B_far"] == kv[1]["B_far"] else -1))
+    print(f"Worst Protocol-B condition: {worst[0]} (FAR {worst[1]['B_far']:.2%}) — "
+          f"see docs/research/direction2_protocol_b_benign.md for decision criteria.")
+
+    # ── attacked context: one pass per --attack-dir, calibration reused ───────
+    for attack_dir in args.attack_dir:
+        atk_dir = Path(attack_dir)
+        tag = atk_dir.name.removeprefix("deepfakes_") or atk_dir.name
         atk_images = [(Image.open(atk_dir / m["filename"]).convert("RGB"), m)
                       for m in wm_meta if (atk_dir / m["filename"]).exists()]
         print(f"\nScoring ATTACKED images from {atk_dir} ({len(atk_images)}) ...")
-        s = score_set(atk_images, extractor, proj, "attacked")
+        s = score_set(atk_images, extractor, proj, tag)
         miss_a = float(np.mean(s["A"] >= tau["A"])) if len(s["A"]) else float("nan")
         miss_b = float(np.mean(s["B"] >= tau["B"])) if len(s["B"]) else float("nan")
-        report["attacked"] = {
+        attacked_report = dict(report)   # shallow copy: shares clean/conditions/thresholds
+        attacked_report["attacked"] = {
             "dir": str(atk_dir),
             "A_mean": float(s["A"].mean()), "A_miss_rate": miss_a,
             "B_mean": float(s["B"].mean()) if len(s["B"]) else None, "B_miss_rate": miss_b,
@@ -211,15 +231,10 @@ def main() -> None:
         if len(s["B"]):
             print(f"  attacked B: mean {s['B'].mean():.4f}  miss rate {miss_b:.2%}")
 
-    out = ANALYSIS_DIR / "protocol_b_benign.json"
-    with open(out, "w") as f:
-        json.dump(report, f, indent=2)
-    print(f"\nSaved → {out}")
-
-    worst = max(report["conditions"].items(),
-                key=lambda kv: (kv[1]["B_far"] if kv[1]["B_far"] == kv[1]["B_far"] else -1))
-    print(f"\nWorst Protocol-B condition: {worst[0]} (FAR {worst[1]['B_far']:.2%}) — "
-          f"see docs/research/direction2_protocol_b_benign.md for decision criteria.")
+        out = ANALYSIS_DIR / f"protocol_b_benign_{tag}.json"
+        with open(out, "w") as f:
+            json.dump(attacked_report, f, indent=2)
+        print(f"  Saved → {out}")
 
 
 if __name__ == "__main__":
