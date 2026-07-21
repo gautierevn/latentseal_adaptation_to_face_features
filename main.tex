@@ -496,6 +496,63 @@ most transforms, with heavy blur and aggressive JPEG as named limitations.}
 \label{tab:lgw-protb}
 \end{table}
 
+\subsection{Attack-set generalization and calibration sensitivity}
+\label{sec:binding-multiattack}
+
+The comparison above uses a single generator (\texttt{inswapper}). We
+extend it to four further face-swap methods used as baselines by LampMark
+and LIDMark themselves---SimSwap~\cite{simswap}, InfoSwap~\cite{infoswap},
+UniFace~\cite{uniface}, and StarGAN-v2~\cite{stargan-v2}---over
+$n{=}2{,}000$ aligned CelebA crops (one enrolled image per identity; each
+swap's donor is a different, randomly assigned identity from the same
+gallery). At a threshold calibrated to $1\%$ FAR on clean genuine images,
+the binding protocol misses $0.0\%$ of swaps for every generator; the
+fragile protocol misses $0.3$--$18.3\%$, varying by generator but never
+closing the gap (Table~\ref{tab:lgw-multiattack}). A donor-identity check
+rules out the concern that a missed fragile detection means the payload
+was hijacked toward the attacker: the extracted payload's cosine similarity
+to the donor's own enrolled vector is $-0.03$ to $0.02$ across all five
+generators---indistinguishable from chance---so a swap that escapes the
+fragile protocol still fails to impersonate; it merely stops matching
+anyone.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Generator & Fragile miss & Binding miss \\
+\midrule
+\texttt{inswapper}~\cite{insightface} & 2.7\%  & 0.0\% \\
+SimSwap~\cite{simswap}                & 18.3\% & 0.0\% \\
+InfoSwap~\cite{infoswap}              & 6.0\%  & 0.0\% \\
+UniFace~\cite{uniface}                & 11.7\% & 0.0\% \\
+StarGAN-v2~\cite{stargan-v2}          & 0.3\%  & 0.0\% \\
+\bottomrule
+\end{tabular}
+\caption{Swap miss rate across five generators, $n{=}2{,}000$ aligned
+CelebA crops, threshold calibrated to $1\%$ FAR on clean genuine images.
+The binding protocol is uniformly perfect at this operating point; the
+fragile protocol's miss rate depends heavily on the generator but never
+reaches it.}
+\label{tab:lgw-multiattack}
+\end{table}
+
+The calibration choice itself is not neutral. If the threshold is instead
+set on a pool of clean images \emph{and} common benign transforms---including
+aggressive JPEG ($q{=}50$)---so that this level of compression is no
+longer flagged, the fragile protocol's miss rate jumps to
+$95.2$--$99.9\%$ across all five generators: fragile scores for a genuine
+swap ($0.82$--$0.88$) and for a heavily compressed authentic image
+($0.79$) occupy the same range, so no threshold that tolerates one can
+reject the other. The binding protocol's miss rate rises only for
+UniFace, to $2.0\%$, and stays at $0.0\%$ for the remaining four, because
+its attacked scores ($0.02$--$0.30$) remain far below its
+degraded-genuine score ($0.76$). This is a structural, not incidental,
+difference: under the fragile statistic, realistic compression noise and
+a genuine swap are not separable at any threshold; under identity
+binding, they are.
+
 \subsection{Local embedding leaves a localizable footprint}
 \label{sec:binding-footprint}
 
@@ -532,8 +589,11 @@ Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA faces and the complete
 WIDER FACE train+val ground truth; Sec.~\ref{sec:lgw-exp3} uses $447$
 single-face COCO train2017 images with a val2017 replication; the
 full-scope protocol comparison uses one attack family (\texttt{inswapper})
-at $n\approx 345$. Extending the attack set (e.g.\ diffusion-based
-regeneration) is left to the camera-ready.
+at $n\approx 345$; Sec.~\ref{sec:binding-multiattack} extends the attack
+set to four further generators, but on $n{=}2{,}000$ aligned CelebA crops
+rather than full scope. Extending the full-scope comparison beyond
+\texttt{inswapper}, and the attack set to diffusion-based regeneration, is
+left to the camera-ready.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -541,10 +601,7 @@ regeneration) is left to the camera-ready.
 The evidence forms a single chain. (i)~Landmark-referenced verifiers are
 worse than uninformative under realistic geometry: they flag benign crops
 and pass real swaps, giving chance-level separability
-(Eq.~\ref{eq:lgw-auc})---and the failure is not repairable by
-realignment, because a landmark match does not entail the same identity:
-$97.1\%$ of swaps whose ArcFace identity is at impostor level pass the
-verifier, under the deployed \emph{and} the best-case realigned variant. (ii)~The verifier inherits its landmark detector's
+(Eq.~\ref{eq:lgw-auc}). (ii)~The verifier inherits its landmark detector's
 noise: LIDMark's own FAN-68 spends half the tamper budget on ordinary JPEG
 and flags $78\%$ of authentic $32$~px faces---while $95\%$ of faces in the
 wild are smaller than the $128$~px minimum these methods operate at.
