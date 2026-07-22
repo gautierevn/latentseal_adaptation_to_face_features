@@ -7,7 +7,7 @@
 #
 # Prereqs:
 #   - results/watermarked_images populated (pipeline.py embed)
-#   - serverbundle/results/deepfakes_{simswap,infoswap,stargan,uniface}
+#   - server_bundle/results/deepfakes_{simswap,infoswap,stargan,uniface}
 #     populated (server_attack.py, via the bundle from create_server_bundle.py)
 #   - results/deepfakes_inswapper populated, if using --include-inswapper
 #
@@ -62,10 +62,10 @@ export INSIGHTFACE_DEVICE="${INSIGHTFACE_DEVICE:-cuda}"
 echo "[setup] INSIGHTFACE_DEVICE=$INSIGHTFACE_DEVICE"
 
 ATTACK_DIRS=(
-    serverbundle/results/deepfakes_simswap
-    serverbundle/results/deepfakes_infoswap
-    serverbundle/results/deepfakes_stargan
-    serverbundle/results/deepfakes_uniface
+    server_bundle/results/deepfakes_simswap
+    server_bundle/results/deepfakes_infoswap
+    server_bundle/results/deepfakes_stargan
+    server_bundle/results/deepfakes_uniface
 )
 [ "$INCLUDE_INSWAPPER" = 1 ] && ATTACK_DIRS+=(results/deepfakes_inswapper)
 

@@ -35,14 +35,14 @@ Run:
     # multiple attack dirs share ONE transform sweep instead of repeating it per dir
     # (tag auto-derived per dir: deepfakes_simswap -> simswap):
     python experiments/landmark_verifier_geometric.py --max-images 2000 --attack-dir \
-        serverbundle/results/deepfakes_simswap serverbundle/results/deepfakes_infoswap \
-        serverbundle/results/deepfakes_stargan serverbundle/results/deepfakes_uniface
+        server_bundle/results/deepfakes_simswap server_bundle/results/deepfakes_infoswap \
+        server_bundle/results/deepfakes_stargan server_bundle/results/deepfakes_uniface
     # reuse an already-computed sweep (from ANY prior run with matching
     # --dataset/--seed/--img-size/--max-images) instead of recomputing it:
     python experiments/landmark_verifier_geometric.py --max-images 2000 \
         --reuse-transforms-from results/analysis/landmark_verifier_geometric_inswapper.json \
-        --attack-dir serverbundle/results/deepfakes_simswap serverbundle/results/deepfakes_infoswap \
-        serverbundle/results/deepfakes_stargan serverbundle/results/deepfakes_uniface
+        --attack-dir server_bundle/results/deepfakes_simswap server_bundle/results/deepfakes_infoswap \
+        server_bundle/results/deepfakes_stargan server_bundle/results/deepfakes_uniface
 
 Scaling notes: landmark detection is CPU (~0.1 s/face); total detections =
 n_images x (1 + n_transforms), so 1000 images x 27 transforms ~= 45-90 min.

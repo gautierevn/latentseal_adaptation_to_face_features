@@ -47,9 +47,9 @@ Run:
     # directly against the server_attack.py output dirs, no generate_swaps.py
     # needed, since those are already swaps of results/watermarked_images:
     python experiments/landmark_identity_decoupling.py --dataset wm --max-images 2000 \\
-        --swap-dir results/deepfakes_inswapper serverbundle/results/deepfakes_simswap \\
-        serverbundle/results/deepfakes_infoswap serverbundle/results/deepfakes_stargan \\
-        serverbundle/results/deepfakes_uniface
+        --swap-dir results/deepfakes_inswapper server_bundle/results/deepfakes_simswap \\
+        server_bundle/results/deepfakes_infoswap server_bundle/results/deepfakes_stargan \\
+        server_bundle/results/deepfakes_uniface
 """
 from __future__ import annotations
 
