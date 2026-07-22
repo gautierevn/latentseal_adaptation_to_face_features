@@ -60,34 +60,35 @@ silent -- not a claim the image is genuine.
 
 % ---------------------------------------------------------------------------
 \begin{frame}{The inversion, quantified}
-\begin{table}
-\centering
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
 \footnotesize
-\begin{tabular}{llrr}
+\begin{tabular}{lrr}
 \toprule
-Lane & Transform & $\aed$ (px) & Flag rate \\
+& $\aed$ (px) & Flag \\
 \midrule
-\multirow{2}{*}{Control}
- & Identity            & 0.00 & 0.0\% \\
- & JPEG $q{=}50$       & 0.28 & 0.1\% \\
+Identity (control)  & 0.00 & 0.0\% \\
+Rotate $5^\circ$     & 4.18 & 99.9\% \\
 \midrule
-\multirow{2}{*}{Geometric}
- & Rotate $5^\circ$        & 4.18 & 99.9\% \\
- & Instagram $4{:}5$ crop  & 5.73 & 99.9\% \\
-\midrule
-\multirow{5}{*}{\textbf{Attack (genuine swap)}}
- & \textbf{SimSwap}     & \textbf{1.24} & \textbf{0.6\%} \\
- & \textbf{inswapper}   & \textbf{1.89} & \textbf{2.3\%} \\
- & \textbf{InfoSwap}    & \textbf{1.78} & \textbf{3.6\%} \\
- & \textbf{StarGAN-v2}  & \textbf{1.83} & \textbf{3.8\%} \\
- & \textbf{UniFace}     & \textbf{2.97} & \textbf{29.7\%} \\
+\textbf{SimSwap}     & \textbf{1.24} & \textbf{0.6\%} \\
+\textbf{inswapper}   & \textbf{1.89} & \textbf{2.3\%} \\
+\textbf{InfoSwap}    & \textbf{1.78} & \textbf{3.6\%} \\
+\textbf{StarGAN-v2}  & \textbf{1.83} & \textbf{3.8\%} \\
+\textbf{UniFace}     & \textbf{2.97} & \textbf{29.7\%} \\
 \bottomrule
 \end{tabular}
-\end{table}
-\vspace{0.15cm}
+\end{column}
+\begin{column}{0.5\textwidth}
 \footnotesize
-Benign crops/rotations flag $\sim\!100\%$ of \emph{authentic} images;
-real swaps flag $0.6$--$29.7\%$, depending on generator.
+A benign rotation flags $99.9\%$ of \emph{authentic} images; real swaps
+flag only $0.6$--$29.7\%$, depending on generator.
+\\[8pt]
+Every generator's \textbf{mean} displacement sits \emph{below} the
+published $3.24$\,px tamper threshold -- the flag rate above comes from
+per-image variance, not a shifted average.
+\end{column}
+\end{columns}
+\vspace{0.2cm}
 \begin{center}
 \begin{tikzpicture}
   % axis: x=0 -> AUC 0.5 (chance), x=8 -> AUC 1.0 (perfect); linear in between
@@ -107,21 +108,27 @@ real swaps flag $0.6$--$29.7\%$, depending on generator.
 
 % ---------------------------------------------------------------------------
 \begin{frame}{Two blind spots that compound it}
-\begin{center}
-{\fontsize{50}{50}\selectfont \textbf{95\%}}\\[2pt]
-{\small of real-world faces (WIDER FACE, $n{=}196{,}106$) are smaller than
-the $128$\,px minimum these methods operate at}
-\end{center}
-\vspace{0.3cm}
-\footnotesize
-\begin{itemize}
-  \item LIDMark's own detector (FAN-68) flags \textbf{78\%} of authentic
-        $32$\,px faces, and spends \textbf{half} its tamper budget on
-        ordinary JPEG alone.
-  \item The crop frame must be \textbf{re-derived} at verification time:
-        JPEG $q{=}50$ alone pushes \textbf{28\%} of unedited images past
-        threshold, before any attack.
-\end{itemize}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+{\fontsize{40}{40}\selectfont\textbf{95\%}}\\[4pt]
+{\scriptsize\parbox{4.2cm}{\centering of real-world faces (WIDER FACE,
+$n{=}196{,}106$) are smaller than the $128$\,px minimum these methods
+operate at}}\\[10pt]
+\footnotesize\parbox{4.2cm}{\centering LIDMark's own detector (FAN-68)
+flags \textbf{78\%} of authentic $32$\,px faces -- half its tamper
+budget spent on plain JPEG.}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+{\fontsize{40}{40}\selectfont\textbf{28\%}}\\[4pt]
+{\scriptsize\parbox{4.2cm}{\centering of unedited, full-scope images are
+pushed past the tamper threshold by JPEG $q{=}50$ alone}}\\[10pt]
+\footnotesize\parbox{4.2cm}{\centering The crop frame must be
+\textbf{re-derived} by a detector at verification time -- before any
+attack.}
+\end{column}
+\end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------------
