@@ -84,18 +84,21 @@ def main() -> None:
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(5.0, 4.0))
-    colors = {"A": "#d62728", "B": "#1f77b4"}   # fragile=red, binding=blue
+    # protocol -> linestyle (shared across every curve); color instead carries
+    # generator identity in --per-generator mode (protocol color otherwise)
+    PROTO_STYLE = {"A": "--", "B": "-"}
+    POOLED_COLOR = {"A": "#d62728", "B": "#1f77b4"}   # fragile=red, binding=blue
     report: dict = {"min_fpr": args.min_fpr, "per_generator": args.per_generator, "curves": {}}
 
-    def draw(proto: str, impostor: np.ndarray, label: str, linestyle: str, alpha: float):
+    def draw(proto: str, impostor: np.ndarray, label: str, color: str, alpha: float):
         scores = np.concatenate([genuine[proto], impostor])
         labels = np.concatenate([np.ones_like(genuine[proto]), np.zeros_like(impostor)])
         fpr, tpr = metrics._roc_curve(scores, labels)
         fpr_plot = np.clip(fpr, args.min_fpr / 2, 1.0)   # keep FPR=0 point visible near the edge
         auc_full = metrics.auc(scores, labels)
         tpr_at_min = metrics.tpr_at_fpr(scores, labels, target_fpr=args.min_fpr)
-        ax.plot(fpr_plot, tpr, color=colors[proto], linestyle=linestyle,
-                alpha=alpha, linewidth=1.8, label=label)
+        ax.plot(fpr_plot, tpr, color=color, linestyle=PROTO_STYLE[proto],
+                alpha=alpha, linewidth=1.8)
         report["curves"][label] = {
             "protocol": proto, "auc": auc_full,
             f"tpr_at_fpr_{args.min_fpr:g}": tpr_at_min,
@@ -105,16 +108,34 @@ def main() -> None:
 
     print("[*] Curves:")
     if args.per_generator:
-        cmap = plt.cm.tab10(np.linspace(0, 1, len(attacks)))
+        # distinct, well-separated colors per generator (tab10, first N)
+        gen_names = sorted(attacks)
+        gen_colors = {name: c for name, c in zip(gen_names, plt.cm.tab10.colors)}
         for proto in ("A", "B"):
-            for (name, s), color in zip(sorted(attacks.items()), cmap):
-                draw(proto, s[proto], f"{PROTO_LABEL[proto]} ({name})",
-                     linestyle="-" if proto == "B" else "--", alpha=0.85)
+            for name in gen_names:
+                draw(proto, attacks[name][proto], f"{PROTO_LABEL[proto]} ({name})",
+                     color=gen_colors[name], alpha=0.9)
+        # two separate legends: color -> generator, linestyle -> protocol
+        from matplotlib.lines import Line2D
+        gen_handles = [Line2D([0], [0], color=gen_colors[n], linewidth=1.8, label=n)
+                       for n in gen_names]
+        proto_handles = [Line2D([0], [0], color="black", linestyle=PROTO_STYLE[p],
+                                linewidth=1.8, label=PROTO_LABEL[p]) for p in ("A", "B")]
+        leg1 = ax.legend(handles=gen_handles, fontsize=7, loc="lower right",
+                         title="Generator", title_fontsize=7)
+        ax.add_artist(leg1)
+        ax.legend(handles=proto_handles, fontsize=7, loc="upper left",
+                  title="Protocol", title_fontsize=7)
     else:
         for proto in ("A", "B"):
             pooled = np.concatenate([s[proto] for s in attacks.values()])
             draw(proto, pooled, f"{PROTO_LABEL[proto]} (pooled, {len(attacks)} generators)",
-                 linestyle="-", alpha=0.95)
+                 color=POOLED_COLOR[proto], alpha=0.95)
+        from matplotlib.lines import Line2D
+        handles = [Line2D([0], [0], color=POOLED_COLOR[p], linestyle=PROTO_STYLE[p],
+                          linewidth=1.8, label=f"{PROTO_LABEL[p]} (pooled, {len(attacks)} gen.)")
+                   for p in ("A", "B")]
+        ax.legend(handles=handles, fontsize=7, loc="lower right")
 
     ax.set_xscale("log")
     ax.set_xlim(args.min_fpr / 2, 1.0)
@@ -123,7 +144,6 @@ def main() -> None:
     ax.set_ylabel("True Positive Rate (swap detected)")
     ax.axvline(1e-2, color="gray", linewidth=0.7, linestyle=":", alpha=0.6)
     ax.grid(True, which="both", linewidth=0.4, alpha=0.4)
-    ax.legend(fontsize=7, loc="lower right")
     fig.tight_layout()
 
     out_path = Path(args.out)
