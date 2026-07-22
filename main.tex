@@ -68,8 +68,8 @@ manipulation from what happens to the watermark
 afterwards~\cite{facesigns,sepmark}.
 
 A recent and prominent family of proactive methods makes the watermark
-payload itself facial: LampMark~\cite{lgw-lampmark} and
-LIDMark~\cite{lgw-lidmark} embed a template derived from facial
+payload itself facial: LampMark~\cite{LampMark2024Wang} and
+LIDMark~\cite{wu2026all} embed a template derived from facial
 \emph{landmark coordinates} and authenticate by comparing that template
 against landmarks re-detected from the image under inspection. Both report
 strong results---but on aligned, centered face crops (CelebA-HQ, LFW), under
@@ -107,7 +107,7 @@ false-alarm surface (Sec.~\ref{sec:binding}).
 \section{Landmark-Referenced Watermarks}
 \label{sec:background}
 
-LampMark~\cite{lgw-lampmark} and LIDMark~\cite{lgw-lidmark} embed facial
+LampMark~\cite{LampMark2024Wang} and LIDMark~\cite{wu2026all} embed facial
 \emph{landmarks}: the coordinates of keypoints on the eyes, brows, nose,
 mouth, and jawline. The watermark payload encodes a template
 $K=\{k_1,\dots,k_n\}$ of frame-normalized coordinates computed by an
@@ -157,8 +157,10 @@ transforms, are strictly worse.
 Table~\ref{tab:lgw-exp2} reports the verifier statistic over $2{,}000$
 CelebA~\cite{celeba} faces under a transform suite aligned with the
 LatentSeal robustness protocol~\cite{latentseal}, together with genuine
-InsightFace \texttt{inswapper}~\cite{insightface} face swaps of the same
-gallery.
+face swaps of the same gallery from five generators: InsightFace
+\texttt{inswapper}~\cite{insightface}, SimSwap~\cite{simswap},
+InfoSwap~\cite{infoswap}, StarGAN-v2~\cite{stargan-v2}, and
+UniFace~\cite{uniface}.
 
 \begin{table}[t]
 \centering
@@ -186,25 +188,36 @@ Lane & Transform & $\aed$ (px) & Flag rate \\
  & Perspective $0.3$   & 9.96 & 100.0\% \\
  & Rotate $10^\circ$   & 8.45 & 100.0\% \\
 \midrule
-\textbf{Attack} & \textbf{Genuine \texttt{inswapper} swap} & \textbf{1.89} & \textbf{2.3\%} \\
+\multirow{5}{*}{\textbf{Attack}}
+ & \textbf{SimSwap}~\cite{simswap}                & \textbf{1.30} & \textbf{1.5\%} \\
+ & \textbf{\texttt{inswapper}}~\cite{insightface} & \textbf{1.89} & \textbf{2.3\%} \\
+ & \textbf{InfoSwap}~\cite{infoswap}              & \textbf{1.89} & \textbf{5.2\%} \\
+ & \textbf{StarGAN-v2}~\cite{stargan-v2}          & \textbf{1.87} & \textbf{5.5\%} \\
+ & \textbf{UniFace}~\cite{uniface}                & \textbf{3.07} & \textbf{29.0\%} \\
 \bottomrule
 \end{tabular}
 \caption{Landmark-verifier statistic over $2{,}000$ CelebA faces
 (subset of the full $28$-transform suite). Benign geometric operations
 move landmarks $5$--$20$~px and are flagged as tampered on
-$\sim\!100\%$ of \emph{authentic} images, whereas the actual face swap
-moves landmarks only $1.89$~px and is flagged on $2.3\%$---i.e.\ the
-verifier misses $97.7\%$ of real swaps at its published threshold.}
+$\sim\!100\%$ of \emph{authentic} images, whereas genuine face swaps
+across five generators move landmarks only $1.3$--$3.1$~px and are
+flagged on $1.5$--$29.0\%$---i.e.\ the verifier misses $71.0$--$98.5\%$
+of real swaps at its published threshold, depending on generator.}
 \label{tab:lgw-exp2}
 \end{table}
 
-The result is an inversion of the intended behaviour. A genuine
-\texttt{inswapper} swap preserves pose and expression by design, so it
-displaces landmarks by only $1.89$~px on average---\emph{below} the
-$3.24$~px threshold, and below almost every benign geometric operation.
-The verifier therefore flags benign crops, rotations, perspective warps and
+The result is an inversion of the intended behaviour, and it holds across
+generators. A genuine face swap preserves pose and expression by design
+(to varying degrees), so it displaces landmarks by only $1.3$--$3.1$~px
+on average---at or \emph{below} the $3.24$~px threshold for four of the
+five generators, and below almost every benign geometric operation. The
+verifier therefore flags benign crops, rotations, perspective warps and
 padding as tampered on close to $100\%$ of authentic images, while passing
-the actual face swap as authentic $97.7\%$ of the time. Quantitatively, the
+$71.0$--$98.5\%$ of actual face swaps as authentic, depending on generator.
+UniFace is the outlier: its unified reenactment-and-swapping design moves
+landmarks measurably more than a pure identity swap ($3.07$~px vs.\
+$1.3$--$1.9$~px for the other four), giving it the highest flag rate
+($29.0\%$)---yet a majority of its swaps still pass. Quantitatively, the
 separability of the decision statistic between swapped and benign images
 collapses from
 \begin{equation}
@@ -213,7 +226,9 @@ collapses from
 \mathrm{AUC}_{\text{realistic benign set}} = 0.507,
 \label{eq:lgw-auc}
 \end{equation}
-i.e.\ to chance, once realistic geometric operations are admitted to the
+for \texttt{inswapper}, and the same collapse to chance holds for every
+other generator (paper-world $0.83$--$0.93$ $\rightarrow$ real-world
+$0.46$--$0.56$), once realistic geometric operations are admitted to the
 negative class. The statistic answers ``this is not the original version of
 the image,'' not ``the face was altered''---a distinction the reported
 payload bit-error rate never tests.
@@ -294,7 +309,7 @@ LIDMark itself builds its template from}---over $1{,}000$ CelebA faces
 \small
 \begin{tabular}{lrrrr}
 \toprule
-& \multicolumn{2}{c}{InsightFace-106} & \multicolumn{2}{c}{FAN-68 (LIDMark's)} \\
+& \multicolumn{2}{c}{InsightFace-106} & \multicolumn{2}{c}{FAN-68} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
 Condition & $\aed$ & Flag & $\aed$ & Flag \\
 \midrule
@@ -443,7 +458,7 @@ landmark-payload method cannot do once its coordinate frame is lost.
 Regime & Fragile & Binding \\
 \midrule
 Aligned crop (CelebA) & AUC $0.999$ & AUC $\approx 1.0$ \\
-Full scope (COCO)     & AUC $0.556$ (95.3\% miss) & AUC $\approx 1.0$ (0\% miss) \\
+Full scope (COCO)     & AUC $0.556$ & AUC $\approx 1.0$ \\
 \bottomrule
 \end{tabular}
 \caption{The two protocols (fragile: ``mark broke?''; binding: ``identity
@@ -583,8 +598,10 @@ and the decoder is granted perfect payload recovery, so real systems are
 strictly worse. This asymmetry is the point of the methodology: it
 upper-bounds the landmark paradigm while our own numbers carry the full
 decoder noise.
-Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine
-\texttt{inswapper} swaps; Sec.~\ref{sec:lgw-decoup} uses $998$ swap pairs;
+Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine swaps
+from five generators (\texttt{inswapper}, SimSwap, InfoSwap, StarGAN-v2,
+UniFace); Sec.~\ref{sec:lgw-decoup} uses $998$ swap pairs (\texttt{inswapper}
+only);
 Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA faces and the complete
 WIDER FACE train+val ground truth; Sec.~\ref{sec:lgw-exp3} uses $447$
 single-face COCO train2017 images with a val2017 replication; the
