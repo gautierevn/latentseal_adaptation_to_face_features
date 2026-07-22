@@ -38,8 +38,15 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-from experiments.landmark_verifier_geometric import DATASET_DIRS, WM_DIR, aed_px   # noqa: E402
+from experiments.landmark_verifier_geometric import (                              # noqa: E402
+    DATASET_DIRS, WM_DIR, aed_px, LIDMARK_AED_THRESHOLD_PX)
 from experiments.landmark_identity_decoupling import FaceReader                    # noqa: E402
+
+# identity threshold from sec:lgw-decoup's calibration (FAR 0.1% over 497,503
+# impostor pairs) -- fixed here rather than recalibrated on n_samples pairs,
+# which is far too few for a percentile estimate
+TAU_ID = 0.226
+FLAG_COLOR = "#b22222"   # crosses its detection threshold (AED > thresh, or cos >= tau)
 
 GENERATORS = [
     ("inswapper", Path("results/deepfakes_inswapper")),
@@ -141,15 +148,23 @@ def main() -> None:
         for col, (gen_name, gen_dir) in enumerate(GENERATORS, start=2):
             swap = Image.open(gen_dir / fname).convert("RGB").resize((S, S), Image.LANCZOS)
             axes[row, col].imshow(np.asarray(swap))
-            label = ""
             if lmk0 is not None:
                 lmk1, emb1 = rd.read(swap)
                 if lmk1 is not None:
                     aed = aed_px(lmk0, lmk1)
                     cos = float(np.dot(emb0, emb1))
-                    label = f"AED {aed:.2f}px\ncos {cos:.2f}"
-            axes[row, col].set_xlabel(label, fontsize=6)
-            print(f"    row {row} [{gen_name:<10}] {label.replace(chr(10), ' ')}")
+                    aed_flag = aed > LIDMARK_AED_THRESHOLD_PX
+                    cos_flag = cos >= TAU_ID
+                    ax = axes[row, col]
+                    ax.text(0.5, -0.09, f"AED {aed:.2f}px", transform=ax.transAxes,
+                            ha="center", va="top", fontsize=6,
+                            color=FLAG_COLOR if aed_flag else "black")
+                    ax.text(0.5, -0.24, f"cos {cos:.2f}", transform=ax.transAxes,
+                            ha="center", va="top", fontsize=6,
+                            color=FLAG_COLOR if cos_flag else "black")
+                    print(f"    row {row} [{gen_name:<10}] AED {aed:.2f}px"
+                          f"{' [FLAGGED]' if aed_flag else ''}  cos {cos:.2f}"
+                          f"{' [ID SAME]' if cos_flag else ''}")
 
         for col in range(n_cols):
             axes[row, col].set_xticks([]); axes[row, col].set_yticks([])
