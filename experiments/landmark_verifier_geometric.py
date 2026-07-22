@@ -37,6 +37,12 @@ Run:
     python experiments/landmark_verifier_geometric.py --max-images 2000 --attack-dir \
         serverbundle/results/deepfakes_simswap serverbundle/results/deepfakes_infoswap \
         serverbundle/results/deepfakes_stargan serverbundle/results/deepfakes_uniface
+    # reuse an already-computed sweep (from ANY prior run with matching
+    # --dataset/--seed/--img-size/--max-images) instead of recomputing it:
+    python experiments/landmark_verifier_geometric.py --max-images 2000 \
+        --reuse-transforms-from results/analysis/landmark_verifier_geometric_inswapper.json \
+        --attack-dir serverbundle/results/deepfakes_simswap serverbundle/results/deepfakes_infoswap \
+        serverbundle/results/deepfakes_stargan serverbundle/results/deepfakes_uniface
 
 Scaling notes: landmark detection is CPU (~0.1 s/face); total detections =
 n_images x (1 + n_transforms), so 1000 images x 27 transforms ~= 45-90 min.
@@ -360,6 +366,16 @@ def main() -> None:
     ap.add_argument("--only", type=str, default=None,
                     help="Comma-separated transform names to run (shard across "
                          "shells at scale); controls always run for calibration")
+    ap.add_argument("--reuse-transforms-from", type=Path, default=None,
+                    help="Skip the expensive transform sweep entirely and reuse "
+                         "config/transforms/raw_aed_px from a previous run's "
+                         "output JSON (e.g. any earlier landmark_verifier_geometric_"
+                         "*.json computed with the same --dataset/--seed/"
+                         "--max-images/--img-size — the sweep is attack-independent, "
+                         "so any prior run's transforms section is valid for a new "
+                         "--attack-dir). Sanity-checked against the current config; "
+                         "only gallery templates + PCA + the attack-dir comparison "
+                         "are recomputed.")
     args = ap.parse_args()
 
     if args.dataset == "dir":
@@ -399,37 +415,68 @@ def main() -> None:
     S = args.img_size
     results: dict = {}
     per_transform_aeds: dict[str, list] = {}     # kept for the AUC computation
-    for tname, (tfn, is_geo) in tqdm(list(transforms.items()), desc="[*] transforms", unit="transform"):
-        t0 = time.time()
-        aeds, flips, det_fail = [], [], 0
-        for name, img, template in tqdm(gallery, desc=f"    {tname}", unit="img", leave=False):
-            frame = tfn(img).resize((S, S), Image.LANCZOS)   # verifier's fixed input
-            redet = ext.landmarks(frame)
-            if redet is None:
-                det_fail += 1
-                continue
-            aeds.append(aed_px(template, redet))
-            flips.append(lamp.flip_rate(template / S, redet / S))
-        per_transform_aeds[tname] = aeds
-        aeds_a = np.array(aeds) if aeds else np.array([np.nan])
-        flips_a = np.array(flips) if flips else np.array([np.nan])
-        results[tname] = {
-            "geometric": is_geo,
-            "n_ok": len(aeds),
-            "n_det_fail": det_fail,
-            "lidmark_aed_px_mean": float(np.nanmean(aeds_a)),
-            "lidmark_aed_px_std": float(np.nanstd(aeds_a)),
-            "lidmark_aed_px_p50": float(np.nanpercentile(aeds_a, 50)),
-            "lidmark_aed_px_p95": float(np.nanpercentile(aeds_a, 95)),
-            "lidmark_flag_rate": float(np.nanmean(aeds_a > LIDMARK_AED_THRESHOLD_PX)),
-            "lampmark_bitflip_mean": float(np.nanmean(flips_a)),
-            "lampmark_bitflip_std": float(np.nanstd(flips_a)),
-        }
-        print(f"    {tname:<16} AED {results[tname]['lidmark_aed_px_mean']:6.2f} px "
-              f"(p95 {results[tname]['lidmark_aed_px_p95']:6.2f})  "
-              f"flag {results[tname]['lidmark_flag_rate']:5.1%}  "
-              f"flips {results[tname]['lampmark_bitflip_mean']:5.1%}  "
-              f"(det_fail {det_fail}, {time.time() - t0:.0f}s)")
+
+    if args.reuse_transforms_from is not None:
+        print(f"[*] Reusing transform sweep from {args.reuse_transforms_from} "
+              f"(skipping the {len(transforms)}-transform x {len(gallery)}-image sweep)...")
+        prior = json.loads(args.reuse_transforms_from.read_text())
+        pcfg = prior["config"]
+        mismatches = [
+            (k, pcfg.get(k), v) for k, v in
+            (("dataset", args.dataset), ("seed", args.seed),
+             ("img_size", S), ("n_images", len(gallery)))
+            if pcfg.get(k) != v
+        ]
+        if mismatches:
+            details = "; ".join(f"{k}: prior={p!r} current={c!r}" for k, p, c in mismatches)
+            sys.exit(f"[!] --reuse-transforms-from config mismatch ({details}) — "
+                     f"the reused sweep would not match this run. Re-run without "
+                     f"--reuse-transforms-from, or match --dataset/--seed/--img-size/"
+                     f"--max-images to the prior run.")
+        missing_t = set(transforms) - set(prior["transforms"])
+        if missing_t:
+            sys.exit(f"[!] {args.reuse_transforms_from} is missing transforms "
+                     f"{sorted(missing_t)} (was it run with --only?) — cannot reuse.")
+        results = {t: prior["transforms"][t] for t in transforms}
+        per_transform_aeds = {t: prior["raw_aed_px"][t] for t in transforms}
+        for tname in transforms:
+            r = results[tname]
+            print(f"    {tname:<16} AED {r['lidmark_aed_px_mean']:6.2f} px "
+                  f"(p95 {r['lidmark_aed_px_p95']:6.2f})  "
+                  f"flag {r['lidmark_flag_rate']:5.1%}  "
+                  f"flips {r['lampmark_bitflip_mean']:5.1%}  (reused)")
+    else:
+        for tname, (tfn, is_geo) in tqdm(list(transforms.items()), desc="[*] transforms", unit="transform"):
+            t0 = time.time()
+            aeds, flips, det_fail = [], [], 0
+            for name, img, template in tqdm(gallery, desc=f"    {tname}", unit="img", leave=False):
+                frame = tfn(img).resize((S, S), Image.LANCZOS)   # verifier's fixed input
+                redet = ext.landmarks(frame)
+                if redet is None:
+                    det_fail += 1
+                    continue
+                aeds.append(aed_px(template, redet))
+                flips.append(lamp.flip_rate(template / S, redet / S))
+            per_transform_aeds[tname] = aeds
+            aeds_a = np.array(aeds) if aeds else np.array([np.nan])
+            flips_a = np.array(flips) if flips else np.array([np.nan])
+            results[tname] = {
+                "geometric": is_geo,
+                "n_ok": len(aeds),
+                "n_det_fail": det_fail,
+                "lidmark_aed_px_mean": float(np.nanmean(aeds_a)),
+                "lidmark_aed_px_std": float(np.nanstd(aeds_a)),
+                "lidmark_aed_px_p50": float(np.nanpercentile(aeds_a, 50)),
+                "lidmark_aed_px_p95": float(np.nanpercentile(aeds_a, 95)),
+                "lidmark_flag_rate": float(np.nanmean(aeds_a > LIDMARK_AED_THRESHOLD_PX)),
+                "lampmark_bitflip_mean": float(np.nanmean(flips_a)),
+                "lampmark_bitflip_std": float(np.nanstd(flips_a)),
+            }
+            print(f"    {tname:<16} AED {results[tname]['lidmark_aed_px_mean']:6.2f} px "
+                  f"(p95 {results[tname]['lidmark_aed_px_p95']:6.2f})  "
+                  f"flag {results[tname]['lidmark_flag_rate']:5.1%}  "
+                  f"flips {results[tname]['lampmark_bitflip_mean']:5.1%}  "
+                  f"(det_fail {det_fail}, {time.time() - t0:.0f}s)")
 
     # -----------------------------------------------------------------------
     # Verdict lines: geometric ops vs controls (attack-independent, printed once)

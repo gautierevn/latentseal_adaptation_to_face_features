@@ -26,3 +26,6 @@ Thumbs.db
 
 # Claude Code local tool state
 .claude/
+
+# Local log of known errors/gotchas to check before compute-intensive commands
+ERRORS.md
