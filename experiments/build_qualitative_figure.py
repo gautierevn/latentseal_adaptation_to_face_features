@@ -26,6 +26,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -42,10 +43,12 @@ from experiments.landmark_verifier_geometric import (                           
     DATASET_DIRS, WM_DIR, aed_px, LIDMARK_AED_THRESHOLD_PX)
 from experiments.landmark_identity_decoupling import FaceReader                    # noqa: E402
 
-# identity threshold from sec:lgw-decoup's calibration (FAR 0.1% over 497,503
-# impostor pairs) -- fixed here rather than recalibrated on n_samples pairs,
-# which is far too few for a percentile estimate
-TAU_ID = 0.226
+# identity threshold fallback: sec:lgw-decoup's calibration (FAR 0.1% = FPR
+# 1e-3 over 497,503 impostor pairs), used only if --tau-from isn't given --
+# recalibrating on n_samples pairs here would be far too few for a percentile
+# estimate, so the real number should come from an actual decoupling run
+# (--tau-from) rather than this literal.
+TAU_ID_FALLBACK = 0.226
 FLAG_COLOR = "#b22222"   # crosses its detection threshold (AED > thresh, or cos >= tau)
 
 GENERATORS = [
@@ -90,8 +93,24 @@ def main() -> None:
                          "whatever dir the embed run used (override if it was "
                          "the Grid5000 storage path, not DATA_DIR/celeba).")
     ap.add_argument("--img-size", type=int, default=256)
+    ap.add_argument("--tau-from", type=Path, default=None,
+                    help="Load the cos-id flag threshold from an existing "
+                         "landmark_identity_decoupling_*.json's "
+                         "summary.tau_far_0p1pct (FPR 1e-3, the real "
+                         "calibration from that run's impostor pairs) instead "
+                         "of the hardcoded fallback.")
     ap.add_argument("--out", type=str, default="figures/qualitative_samples")
     args = ap.parse_args()
+
+    if args.tau_from is not None:
+        if not args.tau_from.is_file():
+            sys.exit(f"[!] --tau-from {args.tau_from} not found.")
+        tau_id = json.loads(args.tau_from.read_text())["summary"]["tau_far_0p1pct"]
+        print(f"[*] cos-id flag threshold: tau={tau_id:.4f} (FPR 1e-3, from {args.tau_from})")
+    else:
+        tau_id = TAU_ID_FALLBACK
+        print(f"[*] cos-id flag threshold: tau={tau_id:.4f} (hardcoded fallback, FPR 1e-3 "
+              f"per sec:lgw-decoup -- pass --tau-from for the exact value from a real run)")
 
     if not WM_DIR.is_dir():
         sys.exit(f"[!] {WM_DIR} not found.")
@@ -153,8 +172,15 @@ def main() -> None:
                 if lmk1 is not None:
                     aed = aed_px(lmk0, lmk1)
                     cos = float(np.dot(emb0, emb1))
+                    # Both flags share ONE semantic: red = this statistic itself
+                    # raises an alarm ("attack detected"). AED alarms above its
+                    # tamper threshold; cos-id alarms BELOW tau (identity
+                    # mismatch). cos >= tau is not "verified genuine", it is
+                    # the same silence as AED staying under threshold -- the
+                    # statistic simply didn't fire, which is the paper's whole
+                    # point about the fragile protocol.
                     aed_flag = aed > LIDMARK_AED_THRESHOLD_PX
-                    cos_flag = cos >= TAU_ID
+                    cos_flag = cos < tau_id
                     ax = axes[row, col]
                     ax.text(0.5, -0.09, f"AED {aed:.2f}px", transform=ax.transAxes,
                             ha="center", va="top", fontsize=6,
@@ -163,8 +189,8 @@ def main() -> None:
                             ha="center", va="top", fontsize=6,
                             color=FLAG_COLOR if cos_flag else "black")
                     print(f"    row {row} [{gen_name:<10}] AED {aed:.2f}px"
-                          f"{' [FLAGGED]' if aed_flag else ''}  cos {cos:.2f}"
-                          f"{' [ID SAME]' if cos_flag else ''}")
+                          f"{' [ALARM]' if aed_flag else ''}  cos {cos:.2f}"
+                          f"{' [ALARM]' if cos_flag else ''}")
 
         for col in range(n_cols):
             axes[row, col].set_xticks([]); axes[row, col].set_yticks([])
