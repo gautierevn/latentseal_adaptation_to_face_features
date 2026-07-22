@@ -189,35 +189,35 @@ Lane & Transform & $\aed$ (px) & Flag rate \\
  & Rotate $10^\circ$   & 8.45 & 100.0\% \\
 \midrule
 \multirow{5}{*}{\textbf{Attack}}
- & \textbf{SimSwap}~\cite{simswap}                & \textbf{1.30} & \textbf{1.5\%} \\
+ & \textbf{SimSwap}~\cite{simswap}                & \textbf{1.24} & \textbf{0.6\%} \\
  & \textbf{\texttt{inswapper}}~\cite{insightface} & \textbf{1.89} & \textbf{2.3\%} \\
- & \textbf{InfoSwap}~\cite{infoswap}              & \textbf{1.89} & \textbf{5.2\%} \\
- & \textbf{StarGAN-v2}~\cite{stargan-v2}          & \textbf{1.87} & \textbf{5.5\%} \\
- & \textbf{UniFace}~\cite{uniface}                & \textbf{3.07} & \textbf{29.0\%} \\
+ & \textbf{InfoSwap}~\cite{infoswap}              & \textbf{1.78} & \textbf{3.6\%} \\
+ & \textbf{StarGAN-v2}~\cite{stargan-v2}          & \textbf{1.83} & \textbf{3.8\%} \\
+ & \textbf{UniFace}~\cite{uniface}                & \textbf{2.97} & \textbf{29.7\%} \\
 \bottomrule
 \end{tabular}
 \caption{Landmark-verifier statistic over $2{,}000$ CelebA faces
 (subset of the full $28$-transform suite). Benign geometric operations
 move landmarks $5$--$20$~px and are flagged as tampered on
 $\sim\!100\%$ of \emph{authentic} images, whereas genuine face swaps
-across five generators move landmarks only $1.3$--$3.1$~px and are
-flagged on $1.5$--$29.0\%$---i.e.\ the verifier misses $71.0$--$98.5\%$
+across five generators move landmarks only $1.2$--$3.0$~px and are
+flagged on $0.6$--$29.7\%$---i.e.\ the verifier misses $70.3$--$99.4\%$
 of real swaps at its published threshold, depending on generator.}
 \label{tab:lgw-exp2}
 \end{table}
 
 The result is an inversion of the intended behaviour, and it holds across
 generators. A genuine face swap preserves pose and expression by design
-(to varying degrees), so it displaces landmarks by only $1.3$--$3.1$~px
-on average---at or \emph{below} the $3.24$~px threshold for four of the
-five generators, and below almost every benign geometric operation. The
-verifier therefore flags benign crops, rotations, perspective warps and
-padding as tampered on close to $100\%$ of authentic images, while passing
-$71.0$--$98.5\%$ of actual face swaps as authentic, depending on generator.
+(to varying degrees), so it displaces landmarks by only $1.2$--$3.0$~px
+on average---\emph{below} the $3.24$~px threshold for every generator
+tested, and below almost every benign geometric operation. The verifier
+therefore flags benign crops, rotations, perspective warps and padding as
+tampered on close to $100\%$ of authentic images, while passing
+$70.3$--$99.4\%$ of actual face swaps as authentic, depending on generator.
 UniFace is the outlier: its unified reenactment-and-swapping design moves
-landmarks measurably more than a pure identity swap ($3.07$~px vs.\
-$1.3$--$1.9$~px for the other four), giving it the highest flag rate
-($29.0\%$)---yet a majority of its swaps still pass. Quantitatively, the
+landmarks measurably more than a pure identity swap ($2.97$~px vs.\
+$1.2$--$1.9$~px for the other four), giving it the highest flag rate
+($29.7\%$)---yet a majority of its swaps still pass. Quantitatively, the
 separability of the decision statistic between swapped and benign images
 collapses from
 \begin{equation}
@@ -228,7 +228,7 @@ collapses from
 \end{equation}
 for \texttt{inswapper}, and the same collapse to chance holds for every
 other generator (paper-world $0.83$--$0.93$ $\rightarrow$ real-world
-$0.46$--$0.56$), once realistic geometric operations are admitted to the
+$0.45$--$0.56$), once realistic geometric operations are admitted to the
 negative class. The statistic answers ``this is not the original version of
 the image,'' not ``the face was altered''---a distinction the reported
 payload bit-error rate never tests.
