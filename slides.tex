@@ -1,7 +1,10 @@
 % ---------------------------------------------------------------------------
-% slides.tex -- 5-slide advisor update, companion to main.tex.
+% slides.tex -- advisor update, companion to main.tex.
 % Lives in the same dir so Images/ and any table numbers can be reused
 % directly (same includegraphics paths as main.tex).
+% Expanded from the original 5-slide draft to 7 content slides + title:
+% the paper has sharper material (95% face-size stat, the realignment
+% "obvious fix" failing, calibration-robustness) than the first cut used.
 % ---------------------------------------------------------------------------
 \documentclass{beamer}
 \usetheme{Madrid}
@@ -24,21 +27,35 @@
 \frame{\titlepage}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{The problem: landmark-referenced watermarks}
+\begin{frame}{A verifier built to catch deepfakes\dots}
 \small
 \begin{itemize}
-  \item LampMark / LIDMark embed a \textbf{landmark template} and verify by
-        comparing it to landmarks \textbf{re-detected} at inspection time --
-        evaluated only under compression/noise/blur, \textbf{never} a
-        crop/rotation/aspect-ratio change.
-  \item A genuine face swap \textbf{preserves pose by design}, so it barely
-        moves the landmarks, while a benign crop moves them a lot --
-        the decision statistic is \textbf{inverted}.
+  \item \textbf{The claim:} LampMark / LIDMark embed a landmark template as
+        the payload, and authenticate by comparing it to landmarks
+        \textbf{re-detected} at inspection time.
+  \item \textbf{The blind spot:} both are evaluated only under
+        compression/noise/blur/color -- \textbf{never} an operation that
+        moves the coordinate frame (crop, rotation, aspect ratio, padding).
+  \item \textbf{The trap:} a genuine face swap \textbf{preserves pose by
+        design}, so it barely moves the landmarks. An innocent Instagram
+        crop moves them far more.
 \end{itemize}
-\vspace{0.15cm}
+\vspace{0.4cm}
 \begin{center}
-\includegraphics[height=4.6cm]{Images/qualitative_samples.pdf}
+{\Large \textbf{\dots flags your crop, waves the deepfake through.}}
 \end{center}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Which of these did the verifier catch?}
+\begin{center}
+\includegraphics[height=5.6cm]{Images/qualitative_samples.pdf}
+\end{center}
+\vspace{0.15cm}
+\footnotesize
+\centering
+\textbf{Red} = that statistic raised the alarm. \textbf{Black} = it stayed
+silent -- not a claim the image is genuine.
 \end{frame}
 
 % ---------------------------------------------------------------------------
@@ -89,7 +106,26 @@ real swaps flag $0.6$--$29.7\%$, depending on generator.
 \end{frame}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{Why: a landmark match $\neq$ the same identity}
+\begin{frame}{Two blind spots that compound it}
+\begin{center}
+{\fontsize{50}{50}\selectfont \textbf{95\%}}\\[2pt]
+{\small of real-world faces (WIDER FACE, $n{=}196{,}106$) are smaller than
+the $128$\,px minimum these methods operate at}
+\end{center}
+\vspace{0.3cm}
+\footnotesize
+\begin{itemize}
+  \item LIDMark's own detector (FAN-68) flags \textbf{78\%} of authentic
+        $32$\,px faces, and spends \textbf{half} its tamper budget on
+        ordinary JPEG alone.
+  \item The crop frame must be \textbf{re-derived} at verification time:
+        JPEG $q{=}50$ alone pushes \textbf{28\%} of unedited images past
+        threshold, before any attack.
+\end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Landmark $\neq$ identity -- and ``just realign'' doesn't save it}
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, minimum width=2.6cm, minimum height=1.15cm, align=center, font=\scriptsize},
@@ -109,12 +145,13 @@ real swaps flag $0.6$--$29.7\%$, depending on generator.
 \vspace{0.15cm}
 \footnotesize
 \textbf{Fix:} bind a whole-image watermark to the face \emph{visible now},
-not a coordinate frame. \textbf{inswapper, full scope:} Fragile miss
-\textbf{95.3\%} vs.\ Binding miss \textbf{0.0\%}.
+not a coordinate frame. \textbf{The ``obvious'' repair doesn't help:}
+realigning absorbs the swap's displacement just as well -- detection drops
+to \textbf{0.5\%}, while still flagging \textbf{60.8\%} of aspect-ratio crops.
 \end{frame}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{Holds across 5 generators -- and the takeaway}
+\begin{frame}{The fix generalizes -- and survives a harsher test}
 \begin{columns}[T]
 \begin{column}{0.52\textwidth}
 \centering
@@ -122,21 +159,18 @@ not a coordinate frame. \textbf{inswapper, full scope:} Fragile miss
 \end{column}
 \begin{column}{0.48\textwidth}
 \footnotesize
-\textbf{Binding} $\approx 1.0$ TPR for every generator, all the way down
-to FPR $10^{-3}$.\\[3pt]
-\textbf{Fragile} is generator-dependent and stays far below it at any
-deployable point.
+\textbf{Binding} $\approx 1.0$ TPR for every generator, down to
+FPR $10^{-3}$.\\[4pt]
+Calibrated to tolerate JPEG $q{=}50$: \textbf{Fragile} collapses to
+\textbf{95--99.9\%} miss (genuine-swap and degraded-genuine scores land in
+the \emph{same range}); \textbf{Binding} stays $\le\!2.0\%$.
 \end{column}
 \end{columns}
-\vspace{0.15cm}
-\footnotesize
-\textbf{Takeaways:}
-\begin{itemize}
-  \item Landmark verification is structurally unsound: inverted by
-        geometry, inherits detector noise, wrong operating point.
-  \item Watermark the \textbf{whole image}; detect via \textbf{identity
-        binding}, not a coordinate frame the verifier can't reconstruct.
-\end{itemize}
+\vspace{0.2cm}
+\begin{center}
+\footnotesize\textbf{Don't anchor detection to a frame you can't
+reconstruct -- bind identity to the image, not the crop.}
+\end{center}
 \end{frame}
 
 \end{document}
