@@ -553,6 +553,28 @@ reaches it.}
 \label{tab:lgw-multiattack}
 \end{table}
 
+Table~\ref{tab:lgw-multiattack} reports a single calibrated operating point;
+Figure~\ref{fig:protocol-roc} shows the full ROC, per generator, on a
+log-scale FPR axis down to $10^{-3}$. The binding protocol (solid)
+saturates at $\mathrm{TPR}\approx 1.0$ across the entire range for every
+generator; the fragile protocol's curve (dashed) is highly
+generator-dependent and stays far below it at low FPR, only approaching
+binding's performance once the FPR budget is loosened well past any
+deployable operating point.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{Images/protocol_roc_pergen.pdf}
+\caption{ROC of the fragile (dashed) vs.\ binding (solid) protocol, per
+generator, log-scale FPR down to $10^{-3}$. Genuine class: clean images
+pooled with every benign perturbation tested; impostor class: that
+generator's attacked scores. The binding protocol saturates near-perfectly
+across the entire operating range for every generator; the fragile
+protocol's separability is generator-dependent and collapses at the
+low-FPR operating points a real deployment would use.}
+\label{fig:protocol-roc}
+\end{figure}
+
 The calibration choice itself is not neutral. If the threshold is instead
 set on a pool of clean images \emph{and} common benign transforms---including
 aggressive JPEG ($q{=}50$)---so that this level of compression is no
