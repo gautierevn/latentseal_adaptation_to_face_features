@@ -1,0 +1,143 @@
+% ---------------------------------------------------------------------------
+% slides.tex -- 5-slide advisor update, companion to main.tex.
+% Lives in the same dir so Images/ and any table numbers can be reused
+% directly (same includegraphics paths as main.tex).
+% ---------------------------------------------------------------------------
+\documentclass{beamer}
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+
+\usepackage{amsmath,graphicx,booktabs,multirow}
+\newcommand{\aed}{\ensuremath{\mathrm{AED}}}
+
+\title[Watermark the Image, Not the Face]{Watermark the Image, Not the Face}
+\subtitle{On the Geometric Fragility of Landmark-Based Deepfake Watermarks}
+\author{Gautier Evennou \and Ewa Kijak}
+\institute{IMATAG, IRISA and Université de Rennes}
+\date{}
+
+\begin{document}
+
+\frame{\titlepage}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The problem: landmark-referenced watermarks}
+\small
+\begin{itemize}
+  \item LampMark / LIDMark embed a \textbf{landmark template} and verify by
+        comparing it to landmarks \textbf{re-detected} at inspection time --
+        evaluated only under compression/noise/blur, \textbf{never} a
+        crop/rotation/aspect-ratio change.
+  \item A genuine face swap \textbf{preserves pose by design}, so it barely
+        moves the landmarks, while a benign crop moves them a lot --
+        the decision statistic is \textbf{inverted}.
+\end{itemize}
+\vspace{0.15cm}
+\begin{center}
+\includegraphics[height=4.6cm]{Images/qualitative_samples.pdf}
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The inversion, quantified}
+\begin{table}
+\centering
+\footnotesize
+\begin{tabular}{llrr}
+\toprule
+Lane & Transform & $\aed$ (px) & Flag rate \\
+\midrule
+\multirow{2}{*}{Control}
+ & Identity            & 0.00 & 0.0\% \\
+ & JPEG $q{=}50$       & 0.28 & 0.1\% \\
+\midrule
+\multirow{2}{*}{Geometric}
+ & Rotate $5^\circ$        & 4.18 & 99.9\% \\
+ & Instagram $4{:}5$ crop  & 5.73 & 99.9\% \\
+\midrule
+\multirow{5}{*}{\textbf{Attack (genuine swap)}}
+ & \textbf{SimSwap}     & \textbf{1.24} & \textbf{0.6\%} \\
+ & \textbf{inswapper}   & \textbf{1.89} & \textbf{2.3\%} \\
+ & \textbf{InfoSwap}    & \textbf{1.78} & \textbf{3.6\%} \\
+ & \textbf{StarGAN-v2}  & \textbf{1.83} & \textbf{3.8\%} \\
+ & \textbf{UniFace}     & \textbf{2.97} & \textbf{29.7\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{0.2cm}
+Benign crops/rotations flag $\sim\!100\%$ of \emph{authentic} images;
+real swaps flag $0.6$--$29.7\%$, depending on generator.
+\begin{center}
+\Large
+$\mathrm{AUC}_{\text{papers' benign set}} = 0.898 \;\longrightarrow\;
+\mathrm{AUC}_{\text{realistic benign set}} = 0.507$ (chance)
+\end{center}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Why: a landmark match $\neq$ the same identity}
+\small
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{itemize}
+  \item Landmarks measure \textbf{geometry}; identity does not live in
+        geometry.
+  \item Swaps keep $\aed$ \textbf{under} threshold while identity (ArcFace
+        cosine) collapses to impostor level; benign edits do the opposite.
+  \item \textbf{Fix}: bind a whole-image, robust, identity-bearing
+        watermark to the face \emph{visible at verification time}.
+\end{itemize}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Regime & Fragile & Binding \\
+\midrule
+Aligned crop  & $0.999$ & $\approx\!1.0$ \\
+Full scope    & $0.556$ & $\approx\!1.0$ \\
+\bottomrule
+\end{tabular}
+\\[2pt] {\scriptsize (AUC)}
+\vspace{0.25cm}
+
+\textbf{inswapper, full scope:}\\
+Fragile miss \textbf{95.3\%} vs.\ Binding miss \textbf{0.0\%}
+\end{column}
+\end{columns}
+\vspace{0.3cm}
+\footnotesize
+Fragile = ``did the mark break?'' ($\cos(z_{\text{stored}}, \hat z)$).
+Binding = ``does identity match the face \emph{now} in the image?''
+($\cos(\hat z, z_{\text{visible}})$).
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Holds across 5 generators -- and the takeaway}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\includegraphics[width=\textwidth]{Images/protocol_roc_pergen.pdf}
+\end{column}
+\begin{column}{0.48\textwidth}
+\footnotesize
+\textbf{Binding} $\approx 1.0$ TPR for every generator, all the way down
+to FPR $10^{-3}$.\\[3pt]
+\textbf{Fragile} is generator-dependent and stays far below it at any
+deployable point.
+\end{column}
+\end{columns}
+\vspace{0.15cm}
+\footnotesize
+\textbf{Takeaways:}
+\begin{itemize}
+  \item Landmark verification is structurally unsound: inverted by
+        geometry, inherits detector noise, wrong operating point.
+  \item Watermark the \textbf{whole image}; detect via \textbf{identity
+        binding}, not a coordinate frame the verifier can't reconstruct.
+\end{itemize}
+\end{frame}
+
+\end{document}
