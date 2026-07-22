@@ -158,7 +158,11 @@ def main() -> None:
 
         orig = orig_native.resize((S, S), Image.LANCZOS)
         wm = wm_native.resize((S, S), Image.LANCZOS)
-        lmk0, emb0 = rd.read(orig)
+        # reference is the WATERMARKED image, not the true pre-watermark
+        # original -- matches landmark_identity_decoupling.py / lgw-exp2's
+        # own --dataset wm convention (image_dir = WM_DIR), so this figure's
+        # AED/cos-id are the exact same statistic as Tables lgw-exp2/lgw-decoup
+        lmk0, emb0 = rd.read(wm)
 
         axes[row, 0].imshow(np.asarray(orig))
         axes[row, 1].imshow(np.asarray(wm))

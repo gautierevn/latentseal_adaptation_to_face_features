@@ -169,8 +169,10 @@ UniFace~\cite{uniface}.
 \emph{Original} $\to$ \emph{Watermarked} $\to$ genuine swap, one column per
 generator. \emph{Watermarked} is annotated with PSNR against the original
 (imperceptibility); each swap column is annotated with $\aed$ (landmark
-displacement, verifier frame) and cos-id (ArcFace cosine between the
-original and swapped face). \textbf{Red} means that statistic itself
+displacement) and cos-id (ArcFace cosine), both referenced against the
+\emph{watermarked} image (not the pre-watermark original), matching
+Tables~\ref{tab:lgw-exp2}/\ref{tab:lgw-decoup}'s own convention.
+\textbf{Red} means that statistic itself
 signals an attack on this sample: $\aed > 3.24$~px (LIDMark's tamper
 threshold) or $\mathrm{cos\text{-}id} < \tau{=}0.226$ (the impostor
 threshold at FPR $10^{-3}$, Sec.~\ref{sec:lgw-decoup}); \textbf{black}
