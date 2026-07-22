@@ -32,6 +32,11 @@ Run:
     python experiments/landmark_verifier_geometric.py --dataset dir --image-dir data/faces
     python experiments/landmark_verifier_geometric.py --attack-dir results/deepfakes_proxy
     python experiments/landmark_verifier_geometric.py --dataset celeba --only crop_ig_4to5,rotate_2deg
+    # multiple attack dirs share ONE transform sweep instead of repeating it per dir
+    # (tag auto-derived per dir: deepfakes_simswap -> simswap):
+    python experiments/landmark_verifier_geometric.py --max-images 2000 --attack-dir \
+        serverbundle/results/deepfakes_simswap serverbundle/results/deepfakes_infoswap \
+        serverbundle/results/deepfakes_stargan serverbundle/results/deepfakes_uniface
 
 Scaling notes: landmark detection is CPU (~0.1 s/face); total detections =
 n_images x (1 + n_transforms), so 1000 images x 27 transforms ~= 45-90 min.
@@ -337,9 +342,13 @@ def main() -> None:
                          "presence is irrelevant to the statistic)")
     ap.add_argument("--image-dir", type=Path, default=None,
                     help="Face gallery for --dataset dir")
-    ap.add_argument("--attack-dir", type=Path, default=None,
-                    help="Optional dir of manipulated versions with matching "
-                         "filenames -> same statistics for genuine swaps")
+    ap.add_argument("--attack-dir", type=Path, nargs="*", default=[],
+                    help="Optional dir(s) of manipulated versions with matching "
+                         "filenames -> same statistics for genuine swaps. The "
+                         "transform sweep is attack-independent and runs once "
+                         "regardless of how many dirs are given here. Tag is "
+                         "auto-derived from each dir's name (deepfakes_X -> X) "
+                         "unless exactly one dir is given together with --tag.")
     ap.add_argument("--img-size", type=int, default=256,
                     help="Verifier frame; the 3.24 px threshold is specific to 256")
     ap.add_argument("--n-bits", type=int, default=128,
@@ -422,56 +431,8 @@ def main() -> None:
               f"flips {results[tname]['lampmark_bitflip_mean']:5.1%}  "
               f"(det_fail {det_fail}, {time.time() - t0:.0f}s)")
 
-    # optional: same statistics for genuine manipulations, for direct contrast
-    attack_stats = None
-    if args.attack_dir is not None and args.attack_dir.is_dir():
-        aeds, flips, matched = [], [], 0
-        for name, _, template in tqdm(gallery, desc="[*] attack-dir compare", unit="img"):
-            ap_ = args.attack_dir / name
-            if not ap_.exists():
-                continue
-            matched += 1
-            att = Image.open(ap_).convert("RGB").resize((S, S), Image.LANCZOS)
-            redet = ext.landmarks(att)
-            if redet is None:
-                continue
-            aeds.append(aed_px(template, redet))
-            flips.append(lamp.flip_rate(template / S, redet / S))
-        if aeds:
-            attack_stats = {
-                "dir": str(args.attack_dir), "n_matched": matched, "n_ok": len(aeds),
-                "lidmark_aed_px_mean": float(np.mean(aeds)),
-                "lidmark_aed_px_p50": float(np.percentile(aeds, 50)),
-                "lidmark_flag_rate": float(np.mean(np.array(aeds) > LIDMARK_AED_THRESHOLD_PX)),
-                "lampmark_bitflip_mean": float(np.mean(flips)),
-            }
-            print(f"    {'ATTACK':<16} AED {attack_stats['lidmark_aed_px_mean']:6.2f} px  "
-                  f"flag {attack_stats['lidmark_flag_rate']:5.1%}  "
-                  f"flips {attack_stats['lampmark_bitflip_mean']:5.1%}")
-
-            # Payload-usability AUCs: can the AED statistic assert "the FACE was
-            # altered" rather than "this is not the original image"?
-            #   paper-world : negatives = the papers' own benign envelope
-            #                 (frame-preserving controls only)
-            #   real-world  : negatives = controls + realistic geometric ops
-            # A high paper AUC collapsing in the real-world column is the
-            # quantitative form of exp 2's claim.
-            from sklearn.metrics import roc_auc_score
-            neg_paper = [a for t, v in transforms.items() if not v[1]
-                         for a in per_transform_aeds.get(t, [])]
-            neg_real = [a for t in per_transform_aeds for a in per_transform_aeds[t]]
-            for key, neg in (("auc_paper_world", neg_paper), ("auc_real_world", neg_real)):
-                if neg and aeds:
-                    y = [0] * len(neg) + [1] * len(aeds)
-                    attack_stats[key] = float(roc_auc_score(y, neg + aeds))
-            if "auc_paper_world" in attack_stats:
-                print(f"[*] Swap-vs-benign AUC of the verifier statistic: "
-                      f"{attack_stats['auc_paper_world']:.3f} against the papers' "
-                      f"benign set  ->  {attack_stats.get('auc_real_world', float('nan')):.3f} "
-                      f"once realistic geometric ops are in the benign set.")
-
     # -----------------------------------------------------------------------
-    # Verdict lines: geometric ops vs controls vs (optionally) real attacks
+    # Verdict lines: geometric ops vs controls (attack-independent, printed once)
     # -----------------------------------------------------------------------
     ctrl = [v for v in results.values() if not v["geometric"]]
     geo  = [v for v in results.values() if v["geometric"]]
@@ -481,24 +442,90 @@ def main() -> None:
           f"threshold {LIDMARK_AED_THRESHOLD_PX} px)")
     print(f"[*] Geometric ops mean flag rate {geo_flag:.1%} — authentic images "
           f"read as tampered with zero pixels manipulated.")
-    if attack_stats:
-        print(f"[*] Genuine-manipulation AED {attack_stats['lidmark_aed_px_mean']:.2f} px — "
+
+    # optional: same statistics for genuine manipulations, for direct contrast.
+    # The transform sweep above is attack-independent, so it runs once and is
+    # reused for every --attack-dir given here instead of being redone per dir.
+    def score_attack_dir(atk_dir: Path) -> dict | None:
+        if not atk_dir.is_dir():
+            print(f"[!] --attack-dir {atk_dir} not found or not a directory — "
+                  f"skipping (attack stats will be null for this tag).")
+            return None
+        aeds, flips, matched = [], [], 0
+        for name, _, template in tqdm(gallery, desc=f"[*] attack-dir compare ({atk_dir.name})", unit="img"):
+            ap_ = atk_dir / name
+            if not ap_.exists():
+                continue
+            matched += 1
+            att = Image.open(ap_).convert("RGB").resize((S, S), Image.LANCZOS)
+            redet = ext.landmarks(att)
+            if redet is None:
+                continue
+            aeds.append(aed_px(template, redet))
+            flips.append(lamp.flip_rate(template / S, redet / S))
+        if not aeds:
+            print(f"[!] --attack-dir {atk_dir}: 0 usable matches — check filenames "
+                  f"line up with the gallery (attack stats will be null).")
+            return None
+        stats = {
+            "dir": str(atk_dir), "n_matched": matched, "n_ok": len(aeds),
+            "lidmark_aed_px_mean": float(np.mean(aeds)),
+            "lidmark_aed_px_p50": float(np.percentile(aeds, 50)),
+            "lidmark_flag_rate": float(np.mean(np.array(aeds) > LIDMARK_AED_THRESHOLD_PX)),
+            "lampmark_bitflip_mean": float(np.mean(flips)),
+        }
+        print(f"    {'ATTACK':<16} AED {stats['lidmark_aed_px_mean']:6.2f} px  "
+              f"flag {stats['lidmark_flag_rate']:5.1%}  "
+              f"flips {stats['lampmark_bitflip_mean']:5.1%}")
+
+        # Payload-usability AUCs: can the AED statistic assert "the FACE was
+        # altered" rather than "this is not the original image"?
+        #   paper-world : negatives = the papers' own benign envelope
+        #                 (frame-preserving controls only)
+        #   real-world  : negatives = controls + realistic geometric ops
+        # A high paper AUC collapsing in the real-world column is the
+        # quantitative form of exp 2's claim.
+        from sklearn.metrics import roc_auc_score
+        neg_paper = [a for t, v in transforms.items() if not v[1]
+                     for a in per_transform_aeds.get(t, [])]
+        neg_real = [a for t in per_transform_aeds for a in per_transform_aeds[t]]
+        for key, neg in (("auc_paper_world", neg_paper), ("auc_real_world", neg_real)):
+            if neg and aeds:
+                y = [0] * len(neg) + [1] * len(aeds)
+                stats[key] = float(roc_auc_score(y, neg + aeds))
+        if "auc_paper_world" in stats:
+            print(f"[*] Swap-vs-benign AUC of the verifier statistic: "
+                  f"{stats['auc_paper_world']:.3f} against the papers' "
+                  f"benign set  ->  {stats.get('auc_real_world', float('nan')):.3f} "
+                  f"once realistic geometric ops are in the benign set.")
+        print(f"[*] Genuine-manipulation AED {stats['lidmark_aed_px_mean']:.2f} px — "
               f"compare against geometric rows above for the separability argument.")
+        return stats
+
+    def tag_for(atk_dir: Path) -> str:
+        if len(args.attack_dir) == 1 and args.tag:
+            return args.tag
+        name = atk_dir.name
+        return name[len("deepfakes_"):] if name.startswith("deepfakes_") else name
 
     ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
-    out = {
+    base_out = {
         "config": {"dataset": args.dataset, "image_dir": str(image_dir),
                    "img_size": S, "seed": args.seed,
                    "n_images": len(gallery), "n_bits": lamp.n_bits,
                    "lidmark_aed_threshold_px": LIDMARK_AED_THRESHOLD_PX},
         "transforms": results,
-        "attack": attack_stats,
         # raw per-image AEDs, for plots / recomputing ROC offline
         "raw_aed_px": {t: [round(a, 2) for a in v] for t, v in per_transform_aeds.items()},
     }
-    out_path = ANALYSIS_DIR / f"landmark_verifier_geometric_{args.tag or args.dataset}.json"
-    out_path.write_text(json.dumps(out, indent=2))
-    print(f"[*] Written {out_path}")
+
+    targets = args.attack_dir if args.attack_dir else [None]
+    for atk_dir in targets:
+        tag = tag_for(atk_dir) if atk_dir is not None else (args.tag or args.dataset)
+        attack_stats = score_attack_dir(atk_dir) if atk_dir is not None else None
+        out_path = ANALYSIS_DIR / f"landmark_verifier_geometric_{tag}.json"
+        out_path.write_text(json.dumps({**base_out, "attack": attack_stats}, indent=2))
+        print(f"[*] Written {out_path}")
 
 
 if __name__ == "__main__":
