@@ -115,17 +115,13 @@ def main() -> None:
             for name in gen_names:
                 draw(proto, attacks[name][proto], f"{PROTO_LABEL[proto]} ({name})",
                      color=gen_colors[name], alpha=0.9)
-        # two separate legends: color -> generator, linestyle -> protocol
+        # one legend, bottom right: protocol (linestyle, black) then generator (color)
         from matplotlib.lines import Line2D
-        gen_handles = [Line2D([0], [0], color=gen_colors[n], linewidth=1.8, label=n)
-                       for n in gen_names]
         proto_handles = [Line2D([0], [0], color="black", linestyle=PROTO_STYLE[p],
                                 linewidth=1.8, label=PROTO_LABEL[p]) for p in ("A", "B")]
-        leg1 = ax.legend(handles=gen_handles, fontsize=7, loc="lower right",
-                         title="Generator", title_fontsize=7)
-        ax.add_artist(leg1)
-        ax.legend(handles=proto_handles, fontsize=7, loc="upper left",
-                  title="Protocol", title_fontsize=7)
+        gen_handles = [Line2D([0], [0], color=gen_colors[n], linewidth=1.8, label=n)
+                       for n in gen_names]
+        ax.legend(handles=proto_handles + gen_handles, fontsize=7, loc="lower right")
     else:
         for proto in ("A", "B"):
             pooled = np.concatenate([s[proto] for s in attacks.values()])
