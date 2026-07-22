@@ -17,6 +17,7 @@ insightface
 # reinstalls the GPU build cleanly if not (then verifies, or aborts).
 onnxruntime-gpu
 huggingface_hub
+matplotlib
 
 # latseal (IMATAG) lives on TestPyPI, not regular PyPI, so it is not listed
 # here (pip would fail to find it on the default index). run_experiments.sh
