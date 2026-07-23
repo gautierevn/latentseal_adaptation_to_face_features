@@ -147,9 +147,12 @@ verifier: we grant both methods a \emph{best-case decoder} that recovers
 the payload perfectly under every transform, and compare a frozen
 $106$-point landmark template (InsightFace \texttt{buffalo\_l}) against
 landmarks re-detected after each transform, reporting $\aed$ against
-LIDMark's $3.24$~px threshold. Every failure measured below is therefore a
-lower bound: real systems, whose decoders also degrade under the same
-transforms, are strictly worse.
+LIDMark's $3.24$~px threshold. \texttt{buffalo\_l} stands in for the
+FAN-68 (LIDMark) and Face++~106 (LampMark) detectors here;
+Sec.~\ref{sec:lgw-detrob} closes the loop by measuring FAN-68 itself.
+Every failure measured below is therefore a lower bound: real systems,
+whose decoders also degrade under the same transforms, are strictly
+worse.
 
 \subsection{Face-swap generators under test}
 \label{sec:generators}
@@ -626,13 +629,12 @@ Center crop (keep 0.9) & 1.47\% & 4.47\% \\
 \end{tabular}
 \caption{Full-scope benign false-alarm rate (FAR) and swap miss rate
 across five generators ($n{=}1{,}688$ genuine; attacked
-$n{=}1{,}680$--$1{,}688$, except InfoSwap $n{=}740$ --
-Sec.~\ref{sec:caveats}), thresholds calibrated to $1\%$ FAR on clean
-genuine images. The binding protocol detects the swap for four of five
-generators ($\le\!0.42\%$ miss vs.\ $95.97$--$98.16\%$ for fragile);
-UniFace is the exception ($39.23\%$ binding miss, Sec.~\ref{sec:caveats}).
-Benign FAR is deployable for most transforms, with heavy blur and
-aggressive JPEG as named limitations.}
+$n{=}1{,}680$--$1{,}688$, except InfoSwap $n{=}740$, explained below),
+thresholds calibrated to $1\%$ FAR on clean genuine images. The binding
+protocol detects the swap for four of five generators ($\le\!0.42\%$ miss
+vs.\ $95.97$--$98.16\%$ for fragile); UniFace is the exception ($39.23\%$
+binding miss, explained below). Benign FAR is deployable for most
+transforms, with heavy blur and aggressive JPEG as named limitations.}
 \label{tab:lgw-protb}
 \end{table}
 
@@ -640,9 +642,26 @@ Table~\ref{tab:lgw-protb} extends the full-scope comparison to all five
 generators from Sec.~\ref{sec:generators}. The fragile protocol's miss
 rate is uniformly catastrophic ($95.97$--$98.16\%$)---this is not a
 property of \texttt{inswapper} specifically---while the binding protocol
-misses $\le\!0.42\%$ for four of five. UniFace is the exception:
-Sec.~\ref{sec:caveats} traces its $39.23\%$ binding miss to the generator
-itself rather than to the protocol.
+misses $\le\!0.42\%$ for four of five. Two generator-specific results
+warrant explanation rather than being left as unexplained outliers.
+InfoSwap's own face detector -- a bundled MTCNN implementation, distinct
+from the InsightFace detector used to build the dataset and to run the
+other four generators -- accepts a smaller fraction of full-scope
+photographs than the dataset's $64$~px minimum face size alone would
+predict: raising InfoSwap's own detector threshold to match improved its
+attacked-pair count from $537$ to $740$ ($34\%\!\to\!44\%$ acceptance) but
+did not close the gap, indicating a broader detector mismatch beyond face
+size; the $740$ pairs that \emph{are} scored show no quality degradation
+(miss rates in line with the other four generators). UniFace's $39.23\%$
+binding miss rate, by contrast, is not a coverage problem: a companion
+diagnostic check on a comparable full-scope UniFace sample
+($n{=}1{,}552$ matched pairs) finds a median ArcFace cosine of $0.744$
+between the original and swapped face -- deep in genuine-match territory,
+not impostor level -- meaning most of these swaps do not change the
+visible identity in the first place once UniFace runs outside the
+curated, aligned crops it was evaluated on. This is a limitation of the
+generator, not of the binding protocol, which by construction cannot flag
+an identity that was never actually replaced.
 
 \subsection{Attack-set generalization and calibration sensitivity}
 \label{sec:binding-multiattack}
@@ -723,71 +742,6 @@ difference: under the fragile statistic, realistic compression noise and
 a genuine swap are not separable at any threshold; under identity
 binding, they are.
 
-\subsection{Local embedding leaves a localizable footprint}
-\label{sec:binding-footprint}
-
-Fixed-resolution crop watermarks carry one further structural cost at full
-scope: deployment must crop the face, process it at $128$/$256$~px, and
-paste it back. Over the $341$ single-face COCO images, a blind
-block-energy statistic (high-pass residual energy per $16$~px block, no
-original and no weights) ranks blocks inside the face square with AUC
-$0.548$ after the paste pipeline \emph{with no watermark at all}, versus
-$0.593$ on the untouched image and \emph{exactly} $0.593$ for a
-whole-image embedding calibrated to $44$/$42$~dB PSNR---and the gap widens
-under JPEG re-encoding. The watermark itself is not the leak (at matched
-PSNR it slightly \emph{fills} the deficit); the resampling footprint of
-the crop pipeline is, independent of embedder quality. The signal is
-modest, but it marks the protected region: an adversary who can localize
-the mark can crop it out or regenerate the $\sim\!2.5\%$ of pixels it
-occupies, whereas a whole-image embedding offers no such target---and
-concentrates none of its distortion budget on the face.
-
-\subsection{Scope and caveats}
-\label{sec:caveats}
-
-In Sec.~\ref{sec:lgw-exp2}, InsightFace \texttt{buffalo\_l} 106-point
-landmarks stand in for the FAN-68 (LIDMark) and Face++~106 (LampMark)
-detectors; Sec.~\ref{sec:lgw-detrob} closes the loop by measuring FAN-68
-itself. Throughout, the quantity measured is verifier-side displacement
-and the decoder is granted perfect payload recovery, so real systems are
-strictly worse. This asymmetry is the point of the methodology: it
-upper-bounds the landmark paradigm while our own numbers carry the full
-decoder noise.
-Sec.~\ref{sec:lgw-exp2} uses $2{,}000$ CelebA faces with genuine swaps
-from five generators (\texttt{inswapper}, SimSwap, InfoSwap, StarGAN-v2,
-UniFace); Sec.~\ref{sec:lgw-decoup} uses $998$ swap pairs (\texttt{inswapper}
-only);
-Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA faces and the complete
-WIDER FACE train+val ground truth; Sec.~\ref{sec:lgw-exp3} uses $447$
-single-face COCO train2017 images with a val2017 replication; the
-full-scope protocol comparison (Table~\ref{tab:lgw-protb}) now covers all
-five generators at $n{=}1{,}688$ genuine pairs and
-$n{=}740$--$1{,}688$ attacked pairs; Sec.~\ref{sec:binding-multiattack}
-extends the \emph{aligned-crop} comparison to the same five generators
-over a separate $n{=}2{,}000$ CelebA sample.
-
-Two generator-specific results in Table~\ref{tab:lgw-protb} warrant
-explanation rather than being left as unexplained outliers. InfoSwap's own
-face detector -- a bundled MTCNN implementation, distinct from the
-InsightFace detector used to build the dataset and to run the other four
-generators -- accepts a smaller fraction of full-scope photographs than
-the dataset's $64$~px minimum face size alone would predict: raising
-InfoSwap's own detector threshold to match improved its attacked-pair
-count from $537$ to $740$ ($34\%\!\to\!44\%$ acceptance) but did not close
-the gap, indicating a broader detector mismatch beyond face size; the
-$740$ pairs that \emph{are} scored show no quality degradation (miss
-rates in line with the other four generators). UniFace's $39.23\%$
-binding miss rate, by contrast, is not a coverage problem: a companion
-diagnostic check on a comparable full-scope UniFace sample
-($n{=}1{,}552$ matched pairs) finds a median ArcFace cosine of $0.744$
-between the original and swapped face -- deep in genuine-match territory,
-not impostor level -- meaning most of these swaps do not change the
-visible identity in the first place once UniFace runs outside the
-curated, aligned crops it was evaluated on. This is a limitation of the
-generator, not of the binding protocol, which by construction cannot flag
-an identity that was never actually replaced. Extending the attack set to
-diffusion-based regeneration is left to the camera-ready.
-
 \section{Conclusion}
 \label{sec:conclusion}
 
@@ -806,7 +760,7 @@ $96$--$98\%$ of full-scope swaps across all five generators tested.
 (v)~Binding a robust whole-image mark to the visible identity is the only
 protocol that detects swaps at full scope, missing $\le\!0.42\%$ for four
 of five generators (the fifth, UniFace, is limited by its own swap
-quality outside curated crops, Sec.~\ref{sec:caveats}), at a benign
+quality outside curated crops, Sec.~\ref{sec:binding-far}), at a benign
 false-alarm cost that is single-digit except under heavy blur and
 aggressive compression.
 
@@ -814,7 +768,8 @@ The prescription for proactive face forensics follows directly: evaluate on
 full-scope images, not centered crops; do not anchor the payload to a
 coordinate frame the verifier cannot reconstruct; and watermark the whole
 image with a robust identity-bearing payload, letting detection come from
-identity binding rather than watermark fragility.
+identity binding rather than watermark fragility. Extending the attack
+set to diffusion-based regeneration is left to the camera-ready.
 
 % References
 % -------------------------------------------------------------------------
