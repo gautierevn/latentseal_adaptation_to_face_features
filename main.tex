@@ -44,8 +44,9 @@ ordinary JPEG compression alone shifts the detector-derived crop frame past
 the published tamper threshold on up to a third of unedited images. We argue
 instead for watermarking the whole image with a robust identity-bearing
 payload: binding the extracted identity to the face visible at verification
-time detects every swap in full-scope images where the fragile
-``did-the-mark-break'' paradigm misses $95.3\%$, at single-digit benign
+time detects the swap in full-scope images for four of five generators
+tested ($\le\!0.42\%$ miss) where the fragile ``did-the-mark-break''
+paradigm misses $96$--$98\%$ across all five, at single-digit benign
 false-alarm rates under most platform-realistic transforms.
 \end{abstract}
 %
@@ -519,10 +520,10 @@ Table~\ref{tab:lgw-regime} shows the two-regime structure. On aligned
 crops---where the face is essentially the whole image---the fragile protocol
 works, because the swap destroys the mark. On full-scope images the localized
 swap rewrites only $\sim\!2.5\%$ of the pixels, the whole-image mark
-\emph{survives}, and the fragile protocol misses $95.3\%$ of swaps
-(mean genuine and mean attacked scores coincide at $0.85$). The binding
-protocol misses $0\%$ (mean attacked score $0.063$, fully separated from the
-$\sim\!0.82$ genuine mean). Fragile-style detection only ever worked because
+\emph{survives}, and the fragile protocol misses $97.20\%$ of swaps (mean
+attacked score $0.847$, against threshold $\tau_A{=}0.689$). The binding
+protocol misses $0.00\%$ (mean attacked score $0.056$, against threshold
+$\tau_B{=}0.629$). Fragile-style detection only ever worked because
 laboratory crops made the face the whole image; at full scope, detection must
 come from binding a robust mark to the visible identity---precisely what a
 landmark-payload method cannot do once its coordinate frame is lost.
@@ -566,36 +567,54 @@ embedding drifts enough to trip the calibrated threshold.
 \toprule
 Perturbation & Fragile FAR & Binding FAR \\
 \midrule
-JPEG $q{=}90$    & 1.2\% & 2.3\% \\
-JPEG $q{=}70$    & 1.4\% & 4.7\% \\
-JPEG $q{=}50$    & 2.6\% & 10.0\% \\
-Blur (radius 1)  & 0.9\% & 5.5\% \\
-Blur (radius 2)  & 1.4\% & 41.5\% \\
-Resize $0.75\times$ & 1.2\% & 1.8\% \\
-Resize $0.50\times$ & 1.4\% & 5.9\% \\
-Brightness $\times1.2$ & 4.1\% & 3.2\% \\
-Contrast $\times1.2$   & 3.5\% & 4.1\% \\
-Center crop (keep 0.9) & 4.1\% & 7.6\% \\
+JPEG $q{=}90$    & 1.06\% & 1.25\% \\
+JPEG $q{=}70$    & 1.12\% & 2.09\% \\
+JPEG $q{=}50$    & 1.59\% & 4.29\% \\
+Blur (radius 1)  & 1.00\% & 2.38\% \\
+Blur (radius 2)  & 1.06\% & 21.15\% \\
+Resize $0.75\times$ & 1.00\% & 1.07\% \\
+Resize $0.50\times$ & 1.00\% & 2.14\% \\
+Brightness $\times1.2$ & 1.59\% & 2.64\% \\
+Brightness $\times0.8$ & 1.00\% & 1.19\% \\
+Contrast $\times1.2$   & 1.88\% & 2.63\% \\
+Contrast $\times0.8$   & 1.00\% & 1.20\% \\
+Center crop (keep 0.9) & 1.47\% & 4.47\% \\
 \midrule
-\textbf{\texttt{inswapper} swap (miss rate)} & \textbf{95.3\%} & \textbf{0.0\%} \\
+\textbf{inswapper (miss rate)}   & \textbf{97.20\%} & \textbf{0.00\%} \\
+\textbf{SimSwap (miss rate)}     & \textbf{97.87\%} & \textbf{0.42\%} \\
+\textbf{InfoSwap (miss rate)}    & \textbf{97.43\%} & \textbf{0.14\%} \\
+\textbf{StarGAN-v2 (miss rate)}  & \textbf{95.97\%} & \textbf{0.12\%} \\
+\textbf{UniFace (miss rate)}     & \textbf{98.16\%} & \textbf{39.23\%} \\
 \bottomrule
 \end{tabular}
 \caption{Full-scope benign false-alarm rate (FAR) and swap miss rate
-($n{=}345$ genuine, $n{=}340$ attacked), thresholds calibrated to $1\%$
-FAR on clean genuine images. The binding protocol is the only one that
-detects the swap (0\% miss vs.\ 95.3\%); its benign FAR is deployable for
-most transforms, with heavy blur and aggressive JPEG as named limitations.}
+across five generators ($n{=}1{,}688$ genuine; attacked
+$n{=}1{,}680$--$1{,}688$, except InfoSwap $n{=}740$ --
+Sec.~\ref{sec:caveats}), thresholds calibrated to $1\%$ FAR on clean
+genuine images. The binding protocol detects the swap for four of five
+generators ($\le\!0.42\%$ miss vs.\ $95.97$--$98.16\%$ for fragile);
+UniFace is the exception ($39.23\%$ binding miss, Sec.~\ref{sec:caveats}).
+Benign FAR is deployable for most transforms, with heavy blur and
+aggressive JPEG as named limitations.}
 \label{tab:lgw-protb}
 \end{table}
+
+Table~\ref{tab:lgw-protb} extends the full-scope comparison to all five
+generators from Sec.~\ref{sec:generators}. The fragile protocol's miss
+rate is uniformly catastrophic ($95.97$--$98.16\%$)---this is not a
+property of \texttt{inswapper} specifically---while the binding protocol
+misses $\le\!0.42\%$ for four of five. UniFace is the exception:
+Sec.~\ref{sec:caveats} traces its $39.23\%$ binding miss to the generator
+itself rather than to the protocol.
 
 \subsection{Attack-set generalization and calibration sensitivity}
 \label{sec:binding-multiattack}
 
-The comparison above uses a single generator (\texttt{inswapper}). We
-extend it to four further face-swap methods used as baselines by LampMark
-and LIDMark themselves---SimSwap~\cite{simswap}, InfoSwap~\cite{infoswap},
-UniFace~\cite{uniface}, and StarGAN-v2~\cite{stargan-v2}---over
-$n{=}2{,}000$ aligned CelebA crops (one enrolled image per identity; each
+The full-scope comparison above already covers all five generators; this
+subsection extends the \emph{aligned-crop} comparison
+(Sec.~\ref{sec:binding-regime}'s single-generator starting point) the same
+way, over $n{=}2{,}000$ aligned CelebA crops (one enrolled image per
+identity; each
 swap's donor is a different, randomly assigned identity from the same
 gallery). At a threshold calibrated to $1\%$ FAR on clean genuine images,
 the binding protocol misses $0.0\%$ of swaps for every generator; the
@@ -704,12 +723,33 @@ only);
 Sec.~\ref{sec:lgw-detrob} uses $1{,}000$ CelebA faces and the complete
 WIDER FACE train+val ground truth; Sec.~\ref{sec:lgw-exp3} uses $447$
 single-face COCO train2017 images with a val2017 replication; the
-full-scope protocol comparison uses one attack family (\texttt{inswapper})
-at $n\approx 345$; Sec.~\ref{sec:binding-multiattack} extends the attack
-set to four further generators, but on $n{=}2{,}000$ aligned CelebA crops
-rather than full scope. Extending the full-scope comparison beyond
-\texttt{inswapper}, and the attack set to diffusion-based regeneration, is
-left to the camera-ready.
+full-scope protocol comparison (Table~\ref{tab:lgw-protb}) now covers all
+five generators at $n{=}1{,}688$ genuine pairs and
+$n{=}740$--$1{,}688$ attacked pairs; Sec.~\ref{sec:binding-multiattack}
+extends the \emph{aligned-crop} comparison to the same five generators
+over a separate $n{=}2{,}000$ CelebA sample.
+
+Two generator-specific results in Table~\ref{tab:lgw-protb} warrant
+explanation rather than being left as unexplained outliers. InfoSwap's own
+face detector -- a bundled MTCNN implementation, distinct from the
+InsightFace detector used to build the dataset and to run the other four
+generators -- accepts a smaller fraction of full-scope photographs than
+the dataset's $64$~px minimum face size alone would predict: raising
+InfoSwap's own detector threshold to match improved its attacked-pair
+count from $537$ to $740$ ($34\%\!\to\!44\%$ acceptance) but did not close
+the gap, indicating a broader detector mismatch beyond face size; the
+$740$ pairs that \emph{are} scored show no quality degradation (miss
+rates in line with the other four generators). UniFace's $39.23\%$
+binding miss rate, by contrast, is not a coverage problem: a companion
+diagnostic check on a comparable full-scope UniFace sample
+($n{=}1{,}552$ matched pairs) finds a median ArcFace cosine of $0.744$
+between the original and swapped face -- deep in genuine-match territory,
+not impostor level -- meaning most of these swaps do not change the
+visible identity in the first place once UniFace runs outside the
+curated, aligned crops it was evaluated on. This is a limitation of the
+generator, not of the binding protocol, which by construction cannot flag
+an identity that was never actually replaced. Extending the attack set to
+diffusion-based regeneration is left to the camera-ready.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -724,11 +764,14 @@ wild are smaller than the $128$~px minimum these methods operate at.
 (iii)~They cannot reach their assumed operating point in deployment, where
 ordinary JPEG shifts the detector-derived crop frame past threshold on a
 quarter to a third of images. (iv)~The fragile ``mark broke'' paradigm
-structurally fails once the mark is not the whole crop, missing $95.3\%$
-of full-scope swaps. (v)~Binding a robust whole-image mark to the visible
-identity is the only protocol that detects swaps at full scope ($0\%$
-miss), at a benign false-alarm cost that is single-digit except under
-heavy blur and aggressive compression.
+structurally fails once the mark is not the whole crop, missing
+$96$--$98\%$ of full-scope swaps across all five generators tested.
+(v)~Binding a robust whole-image mark to the visible identity is the only
+protocol that detects swaps at full scope, missing $\le\!0.42\%$ for four
+of five generators (the fifth, UniFace, is limited by its own swap
+quality outside curated crops, Sec.~\ref{sec:caveats}), at a benign
+false-alarm cost that is single-digit except under heavy blur and
+aggressive compression.
 
 The prescription for proactive face forensics follows directly: evaluate on
 full-scope images, not centered crops; do not anchor the payload to a
