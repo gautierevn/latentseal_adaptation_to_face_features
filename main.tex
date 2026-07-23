@@ -148,6 +148,61 @@ LIDMark's $3.24$~px threshold. Every failure measured below is therefore a
 lower bound: real systems, whose decoders also degrade under the same
 transforms, are strictly worse.
 
+\subsection{Face-swap generators under test}
+\label{sec:generators}
+
+Every experiment below that requires a genuine face swap uses one of five
+generators (Table~\ref{tab:generators}), chosen because they are exactly
+the baselines LampMark and LIDMark evaluate against themselves -- not a
+set we selected.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lp{5.6cm}}
+\toprule
+Generator & Mechanism \\
+\midrule
+\texttt{inswapper}~\cite{insightface} & ArcFace-identity-conditioned GAN
+generator ($128{\times}128$); InsightFace's de facto production baseline,
+undocumented in a peer-reviewed paper. \\
+SimSwap~\cite{simswap} & ID Injection Module injects identity at multiple
+decoder scales; a Weak Feature Matching Loss preserves pose/expression/
+occlusion. \\
+InfoSwap~\cite{infoswap} & Information-bottleneck disentanglement of
+identity from attributes -- an explicit information-theoretic separation,
+not just an injection mechanism. \\
+UniFace~\cite{uniface} & Single framework \emph{unifying} face
+reenactment (transfers pose/expression) and swapping (transfers
+identity) -- retains a reenactment pathway even when used purely as a
+swapper. \\
+StarGAN-v2~\cite{stargan-v2} & General multi-domain image-to-image
+translation, not built for faces or identity specifically; repurposed
+here via reference-guided style transfer, treating identity as a
+domain style code. \\
+\bottomrule
+\end{tabular}
+\caption{The five swap generators used throughout this paper.}
+\label{tab:generators}
+\end{table}
+
+Four of the five are purpose-built identity-swap networks that differ
+mainly in \emph{how} identity is injected into the generator: direct
+conditioning, multi-scale injection, or explicit information-bottleneck
+disentanglement. StarGAN-v2 is architecturally the odd one out -- a
+general-purpose domain-translation network with no identity-specific
+design at all -- and this shows up empirically rather than staying a
+theoretical curiosity: it is the generator whose cosine identity
+similarity is least reliably pushed below the impostor threshold
+(Sec.~\ref{sec:binding-multiattack}). UniFace's dual reenactment/swapping
+design is similarly visible in its results: it moves landmarks
+measurably more than a pure identity swap (Table~\ref{tab:lgw-exp2}) and
+is the one generator whose binding-protocol miss rate is not exactly
+$0.0\%$ under harsher calibration (Sec.~\ref{sec:binding-multiattack}).
+Architecture, in other words, predicts where each generator lands in the
+later tables -- the differences are not noise.
+
 \section{Landmark Verification Fails Under Realistic Conditions}
 \label{sec:lgw}
 
