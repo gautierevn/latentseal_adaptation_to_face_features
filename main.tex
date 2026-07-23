@@ -482,7 +482,33 @@ verification protocols score the same extracted payload $\hat z$: the
 break?'') and the \emph{binding} protocol
 $\cos(\hat z, z_{\text{visible}})$ (``does the identity carried by the mark
 match the face now in the image?''), where $z_{\text{visible}}$ is the
-projected embedding of the face re-extracted at verification time.
+projected embedding of the face re-extracted at verification time
+(Figure~\ref{fig:protocols}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, minimum width=2.2cm, minimum height=0.9cm, align=center, font=\scriptsize},
+  lbl/.style={font=\scriptsize\bfseries}
+]
+  \node[box] (zhat) at (0,0) {$\hat z$\\extracted payload};
+
+  \node[lbl] at (4.4,1.5) {Fragile};
+  \node[box] (zstored) at (4.4,0.75) {$z_{\text{stored}}$\\stored at embed time};
+  \draw[-{Latex}] (zhat) -- (zstored);
+
+  \node[lbl] at (4.4,-1.5) {Binding};
+  \node[box] (zvis) at (4.4,-0.75) {$z_{\text{visible}}$\\re-extracted, face now};
+  \draw[-{Latex}] (zhat) -- (zvis);
+\end{tikzpicture}
+\caption{Both protocols score the same extracted payload $\hat z$.
+\textbf{Fragile} checks it against what was stored at embed time -- a
+local swap barely moves a whole-image mark, so it stays high and fragile
+misses the swap. \textbf{Binding} checks it against the identity of
+whoever is in the image \emph{now} -- after a swap this diverges, and
+binding catches it.}
+\label{fig:protocols}
+\end{figure}
 
 \subsection{Projection is not the operative variable}
 \label{sec:binding-proj}
