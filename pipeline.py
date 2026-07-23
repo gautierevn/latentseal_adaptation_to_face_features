@@ -81,7 +81,7 @@ GAL_IDS_PATH  = RESULTS_DIR / "gallery_ids.npy"
 PROJ_PATH     = RESULTS_DIR / "projection.pkl"
 CONFIG_PATH   = RESULTS_DIR / "run_config.json"
 D_OUT = 256                                        # LatentSeal's message dimensionality
-DATA_DRIVEN_PROJECTIONS = {"pca", "dmsp", "dmsp_soft"}   # need >= D_OUT samples to fit full rank
+DATA_DRIVEN_PROJECTIONS = {"pca", "dmsp", "dmsp_soft"}   # need > D_OUT samples to fit full rank
 
 for d in (RESULTS_DIR, VECTORS_DIR, SCORES_DIR):
     os.makedirs(d, exist_ok=True)
@@ -183,30 +183,34 @@ def cmd_embed(args) -> None:
         sys.exit("[embed] No faces detected at all — check dataset / extractor.")
 
     # --- fit projection -------------------------------------------------------
-    # PCA/DMSP-style projections need >= D_OUT samples to reach full rank (SVD of
-    # an (N, d_in) matrix caps at N components) — with too few, z_stored silently
-    # comes out lower-dimensional than D_OUT instead of erroring. Pad the FIT set
-    # (not the embed/gallery set) with extra, otherwise-unused identities.
+    # PCA/DMSP-style projections mean-center before SVD (see PCAProject.fit in
+    # projections.py), which removes one degree of freedom: an N-sample fit set
+    # has rank <= N-1, so N == D_OUT still yields only D_OUT-1 non-degenerate
+    # directions. N > D_OUT (i.e. >= D_OUT+1) is required for a full-rank basis;
+    # with too few, z_stored silently comes out lower-dimensional than D_OUT
+    # instead of erroring. Pad the FIT set (not the embed/gallery set) with
+    # extra, otherwise-unused identities.
     fit_embs = [v["emb"] for v in gallery.values()]
-    if args.projection in DATA_DRIVEN_PROJECTIONS and len(fit_embs) < D_OUT:
+    if args.projection in DATA_DRIVEN_PROJECTIONS and len(fit_embs) <= D_OUT:
         unused_ids = [i for i in by_id.keys() if i not in gallery]
         random.shuffle(unused_ids)
-        n_needed = D_OUT - len(fit_embs)
+        n_needed = (D_OUT + 1) - len(fit_embs)
         for identity in unused_ids[: n_needed * 2]:   # small buffer for detection failures
-            if len(fit_embs) >= D_OUT:
+            if len(fit_embs) > D_OUT:
                 break
             res = extractor.extract(by_id[identity][0])
             if res is not None:
                 fit_embs.append(res[0])
-        if len(fit_embs) < D_OUT:
+        if len(fit_embs) <= D_OUT:
             # projections.py completes the missing basis directions with seeded
             # random orthonormal vectors, so z_stored is still a valid 256-D
-            # unit vector — but only len(fit_embs) components are data-driven,
+            # unit vector — but only len(fit_embs)-1 components are data-driven,
             # so projection quality (re-ID especially) degrades.
             print(f"[embed] WARNING: only {len(fit_embs)} face embeddings to fit a "
-                  f"{args.projection} projection (< {D_OUT}); the remaining components are "
-                  f"random-completed. Results stay valid but degrade — prefer a larger "
-                  f"face-verified image set (experiments/exp1_check_data.py --subset-n).")
+                  f"{args.projection} projection (need > {D_OUT} for full rank after "
+                  f"mean-centering); the remaining components are random-completed. "
+                  f"Results stay valid but degrade — prefer a larger face-verified "
+                  f"image set (experiments/exp1_check_data.py --subset-n).")
         else:
             print(f"[embed] Augmented projection-fit set to {len(fit_embs)} samples "
                   f"({len(fit_embs) - len(gallery)} extra identities beyond the embed set).")

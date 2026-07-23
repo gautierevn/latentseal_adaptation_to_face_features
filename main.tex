@@ -513,6 +513,15 @@ binding catches it.}
 \subsection{Projection is not the operative variable}
 \label{sec:binding-proj}
 
+Four projections map the $512$-D ArcFace embedding onto the $256$-D
+hypersphere. PCA fits the top $256$ directions of maximum inter-identity
+variance on a gallery of enrolled embeddings, mean-centered before SVD;
+mean-centering removes one degree of freedom, so a gallery of $N$
+embeddings needs $N > 256$ for a non-degenerate, fully data-driven basis.
+DMSP additionally matches the spherical distribution of the projected
+vectors; random orthogonal projection uses a fixed, data-independent
+basis; truncate simply keeps the first $256$ raw ArcFace dimensions.
+
 Over a CelebA subset, the fragile protocol attains
 $\mathrm{AUC}\approx 0.999$ under every projection
 (Table~\ref{tab:lgw-proj}); the differences in TPR at
