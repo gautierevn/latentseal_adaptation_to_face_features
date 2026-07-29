@@ -214,10 +214,9 @@ def run_real_evaluation(
 
     # ── Load face embedding model (InsightFace ArcFace) ─────────────────────
     try:
-        import insightface
-        from insightface.app import FaceAnalysis
-        app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
-        app.prepare(ctx_id=0, det_size=(640, 640))
+        import insightface  # noqa: F401  (presence check; get_face_analysis imports it)
+        from feature_extractors import get_face_analysis
+        app = get_face_analysis(det_size=(640, 640))
         def extract_arcface(img: Image.Image) -> Optional[np.ndarray]:
             import cv2
             arr = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)

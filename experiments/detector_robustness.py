@@ -119,26 +119,13 @@ class InsightFaceBackend:
     def __init__(self) -> None:
         # detection + 106-pt landmark heads only: the full FaceAnalysis.get()
         # also runs the 512-D recognition net per face, which this experiment
-        # never reads (~2x faster, landmarks identical). Device follows
-        # INSIGHTFACE_DEVICE like feature_extractors.get_face_analysis.
-        import os
-        from insightface.app import FaceAnalysis
-        device = os.environ.get("INSIGHTFACE_DEVICE", "cpu").lower()
-        if device == "cuda":
-            import torch  # noqa: F401  (preloads pip-bundled CUDA libs for ORT)
-            providers, ctx_id = ["CUDAExecutionProvider",
-                                 "CPUExecutionProvider"], 0
-        else:
-            providers, ctx_id = ["CPUExecutionProvider"], -1
-        self.app = FaceAnalysis(name="buffalo_l", providers=providers,
-                                allowed_modules=["detection", "landmark_2d_106"])
-        self.app.prepare(ctx_id=ctx_id, det_size=(160, 160))
-        if device == "cuda":
-            got = self.app.det_model.session.get_providers()
-            if "CUDAExecutionProvider" not in got:
-                raise RuntimeError(
-                    f"INSIGHTFACE_DEVICE=cuda but detection session runs on "
-                    f"{got} — onnxruntime silently fell back to CPU.")
+        # never reads (~2x faster, landmarks identical). Device selection and
+        # the silent-CPU-fallback guard live in get_face_analysis — do NOT
+        # re-inline them here, that copy drifted to a cpu default once already.
+        from feature_extractors import get_face_analysis
+        self.app = get_face_analysis(
+            det_size=(160, 160),
+            allowed_modules=["detection", "landmark_2d_106"])
 
     def landmarks(self, img: Image.Image) -> np.ndarray | None:
         import cv2

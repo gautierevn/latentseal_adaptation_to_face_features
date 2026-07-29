@@ -39,10 +39,15 @@ from PIL import Image
 # InsightFace session factory (shared by every FaceAnalysis user in the repo)
 # ---------------------------------------------------------------------------
 
-def get_face_analysis(det_size: Tuple[int, int] = (160, 160)):
+def get_face_analysis(det_size: Tuple[int, int] = (160, 160),
+                      allowed_modules: Optional[list] = None):
     """
     Create a prepared insightface FaceAnalysis, device-controlled by the
-    INSIGHTFACE_DEVICE env var:
+    INSIGHTFACE_DEVICE env var. `allowed_modules` restricts which heads are
+    loaded (e.g. ["detection", "landmark_2d_106"] skips the 512-D recognition
+    net, ~2x faster when embeddings are never read); None loads all of them.
+
+    Device selection:
 
       cpu             CPUExecutionProvider. Force this on the Windows dev box
                       if onnxruntime-gpu is ever installed there — it makes
@@ -82,7 +87,8 @@ def get_face_analysis(det_size: Tuple[int, int] = (160, 160)):
     else:
         raise ValueError(f"INSIGHTFACE_DEVICE must be 'cpu' or 'cuda', got '{device}'")
 
-    app = FaceAnalysis(name="buffalo_l", providers=providers)
+    app = FaceAnalysis(name="buffalo_l", providers=providers,
+                       allowed_modules=allowed_modules)
     app.prepare(ctx_id=ctx_id, det_size=det_size)
 
     if device == "cuda":
