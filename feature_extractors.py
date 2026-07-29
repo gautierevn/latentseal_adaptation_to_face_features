@@ -44,18 +44,32 @@ def get_face_analysis(det_size: Tuple[int, int] = (160, 160)):
     Create a prepared insightface FaceAnalysis, device-controlled by the
     INSIGHTFACE_DEVICE env var:
 
-      cpu  (default)  CPUExecutionProvider. Kept as default because on the
-                      Windows dev box onnxruntime-gpu makes InsightFace return
-                      CUDA tensors that its own postprocessing .numpy()-crashes on.
+      cpu             CPUExecutionProvider. Force this on the Windows dev box
+                      if onnxruntime-gpu is ever installed there — it makes
+                      InsightFace return CUDA tensors that its own
+                      postprocessing .numpy()-crashes on.
       cuda            CUDAExecutionProvider — 5-10x faster detection on Linux
                       servers with onnxruntime-gpu. VERIFIED after prepare():
                       if onnxruntime silently created a CPU-only session
                       (e.g. onnxruntime-gpu missing, CUDA libs not found),
                       this raises instead of quietly running slow.
+
+    If INSIGHTFACE_DEVICE is unset, auto-detects via torch.cuda.is_available()
+    (same check server/run_experiments.sh already does in shell before
+    exporting) — this used to silently cost a 5-10x slowdown on GPU servers
+    whenever a script was invoked without the env var set (see ERRORS.md).
+    Set INSIGHTFACE_DEVICE explicitly to override the auto-detect either way.
     """
     from insightface.app import FaceAnalysis
 
-    device = os.environ.get("INSIGHTFACE_DEVICE", "cpu").lower()
+    device = os.environ.get("INSIGHTFACE_DEVICE")
+    if device is None:
+        try:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        except Exception:
+            device = "cpu"
+    device = device.lower()
     if device == "cuda":
         # torch._load_global_deps() preloads the pip-bundled CUDA/cuDNN shared
         # libraries at import; onnxruntime's CUDA provider then resolves them
