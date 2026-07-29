@@ -239,55 +239,69 @@ payload bit-error rate never tests.
 
 The inversion has a simple cause: the landmark template measures geometry,
 and identity does not live in geometry. We make this explicit by scoring
-\emph{both} decision statistics on the same $n{=}998$ CelebA pairs: the
-verifier's $\aed$, and the ArcFace cosine between the original face and
-the face in the image under test, thresholded at $\tau{=}0.226$ (FAR
-$0.1\%$ over $497{,}503$ impostor pairs from the same gallery). We also
-grant the verifier a best-case \emph{realigning} variant: $\aed$ after the
-optimal similarity transform (Umeyama) between template and re-detected
-landmarks---the strongest form of the ``just realign before verifying''
-fix, which neither released method implements.
+\emph{both} decision statistics on the same $n{=}1{,}996$ CelebA pairs, for
+all five generators: the verifier's $\aed$, and the ArcFace cosine between
+the original face and the face in the image under test, thresholded at
+$\tau{=}0.226$ (FAR $0.1\%$ over $1{,}991{,}010$ impostor pairs from the
+same gallery). We also grant the verifier a best-case \emph{realigning}
+variant: $\aed$ after the optimal similarity transform (Umeyama) between
+template and re-detected landmarks---the strongest form of the ``just
+realign before verifying'' fix, which neither released method implements.
 
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{lrrrrrr}
 \toprule
 & \multicolumn{2}{c}{As deployed} & \multicolumn{2}{c}{Realigned} & \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
-Condition & $\aed$ & Flag & $\aed$ & Flag & cos-id & Id.\ changed \\
+Condition & $\aed$ & Flag & $\aed$ & Flag & cos-id & Id.\ chg. \\
 \midrule
-\texttt{inswapper} swap & 1.81 & 2.6\%  & 1.55 & 0.5\%  & 0.062 & 99.7\% \\
-Rotate $5^\circ$        & 4.19 & 99.8\% & 0.33 & 0.0\%  & 0.991 & 0.0\% \\
-Center crop (0.9)       & 5.39 & 100\%  & 0.26 & 0.0\%  & 0.992 & 0.0\% \\
-Instagram $4{:}5$       & 5.74 & 99.9\% & 3.28 & 60.8\% & 0.930 & 0.0\% \\
+\multicolumn{7}{l}{\emph{Genuine face swaps}} \\
+\quad\texttt{inswapper}  & 1.62 & 1.5\%   & 1.36 & 0.3\%  & 0.067 & 98.1\% \\
+\quad SimSwap            & 1.23 & 0.5\%   & 1.00 & 0.2\%  & 0.225 & 51.3\% \\
+\quad InfoSwap           & 1.78 & 3.5\%   & 1.43 & 1.0\%  & 0.036 & 99.3\% \\
+\quad StarGAN-v2         & 1.82 & 3.7\%   & 1.43 & 0.8\%  & 0.278 & 29.0\% \\
+\quad UniFace            & 2.97 & 29.7\%  & 1.70 & 3.5\%  & 0.336 & 30.0\% \\
+\midrule
+\multicolumn{7}{l}{\emph{Benign edits} (identity untouched)} \\
+\quad Rotate $5^\circ$   & 4.18 & 99.8\%  & 0.34 & 0.0\%  & 0.991 & 0.0\% \\
+\quad Center crop (0.9)  & 5.38 & 100\%   & 0.26 & 0.1\%  & 0.992 & 0.0\% \\
+\quad Instagram $4{:}5$  & 5.72 & 99.9\%  & 3.27 & 58.8\% & 0.932 & 0.0\% \\
 \bottomrule
 \end{tabular}
-\caption{Both decision statistics on the same $998$ pairs. The landmark
-verifier passes $97.1\%$ of swaps \emph{whose identity has demonstrably
-changed} (cosine at impostor level) while flagging $\sim\!100\%$ of benign
-edits whose identity is untouched. Realignment does not rescue it: the
-optimal similarity transform absorbs the swap's displacement even more
-completely than the benign frame motion ($0.5\%$ detection), and still
-false-alarms on $60.8\%$ of aspect-ratio conversions, whose anisotropic
-stretch a similarity transform cannot absorb.}
+\caption{Both decision statistics on the same $n{=}1{,}996$ pairs
+(InfoSwap $1{,}935$). The ordering is completely inverted: every
+generator's swap displaces landmarks less than every benign edit, while
+identity separates the two groups the opposite way. Realignment does not
+rescue the verifier---the optimal similarity transform absorbs the swaps'
+displacement for all five generators ($0.2$--$3.5\%$ detection) while
+still false-alarming on $58.8\%$ of aspect-ratio conversions, whose
+anisotropic stretch a similarity transform cannot absorb.}
 \label{tab:lgw-decoup}
 \end{table}
 
-Table~\ref{tab:lgw-decoup} shows the two statistics are anti-aligned with
-the detection target. A swap that replaces the identity (cosine $0.062$,
-below the impostor calibration on $99.7\%$ of pairs) moves landmarks by
-$1.81$~px and passes the verifier $97.1\%$ of the time; benign edits that
-change nothing about the person move them by $4$--$6$~px and are flagged
-almost always. Realignment---the obvious repair---absorbs benign rotation
-and crop, but absorbs the swap's displacement just as well, because that
-displacement was never geometric to begin with; and it remains blind-sided
-by anisotropic aspect conversion. The identity signal, by contrast, is
-read from an internally aligned crop and is invariant to every geometric
-condition tested. A landmark match does not entail the same identity, and
-a landmark mismatch does not entail a different one: the payload these
-methods embed answers neither question a deepfake verifier must answer.
+Table~\ref{tab:lgw-decoup} shows the two statistics are anti-aligned, and
+the anti-alignment is total: \emph{every} generator's swap moves landmarks
+less ($1.23$--$2.97$~px) than \emph{every} benign edit ($4.18$--$5.72$~px),
+while identity orders the two groups the other way (swap cosine
+$0.036$--$0.336$ against $0.932$--$0.992$ for edits that touch no face
+pixel). The verifier ranks all five swaps as more authentic than any of the
+benign edits it flags.
+
+Realignment---the obvious repair---makes this worse for every generator.
+The optimal similarity transform absorbs the swaps' residual displacement
+down to a $0.2$--$3.5\%$ detection rate, and still false-alarms on $58.8\%$
+of aspect-ratio conversions. That displacement was never geometric, so
+aligning it away costs the verifier its remaining signal while keeping its
+worst false alarm. Conditioned on the identity having actually changed at
+$\tau$, the verifier passes over $94\%$ of swaps for four generators and
+$55\%$ for UniFace. The identity signal, by contrast, is read from an
+internally aligned crop and is invariant to every geometric condition
+tested. A landmark match does not entail the same identity, and a landmark
+mismatch does not entail a different one: the payload these methods embed
+answers neither question a deepfake verifier must answer.
 
 \subsection{Two dependencies the setting never tests}
 \label{sec:lgw-dep}
