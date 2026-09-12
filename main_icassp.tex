@@ -36,12 +36,12 @@ setting is structurally unsound. By granting the decoder perfect payload
 recovery, we isolate the verifier-side statistic and find it is
 \emph{inverted} by realistic geometry: benign crops, rotations, and padding
 are flagged as tampered on up to $100\%$ of authentic images, while a
-genuine face swap---which preserves pose by design---passes $97.7\%$ of the
+genuine face swap, which preserves pose by design, passes $97.7\%$ of the
 time, collapsing separability from $\mathrm{AUC}=0.898$ to $0.507$.
-The verifier moreover inherits its landmark detector's noise---LIDMark's
+The verifier moreover inherits its landmark detector's noise: LIDMark's
 own FAN-68 flags $78\%$ of authentic $32$~px faces, while $95\%$ of faces
 in the wild are smaller than the $128$~px minimum these methods operate
-at---and the assumed operating point does not exist in deployment: on
+at. The assumed operating point does not exist in deployment: on
 full-scope photographs the face occupies a median $2.5\%$ of the image, and
 ordinary JPEG compression alone shifts the detector-derived crop frame past
 the published tamper threshold on up to a third of unedited images. We argue
@@ -76,13 +76,13 @@ payload itself facial: LampMark~\cite{LampMark2024Wang} and
 LIDMark~\cite{wu2026all} embed a template derived from facial
 \emph{landmark coordinates} and authenticate by comparing that template
 against landmarks re-detected from the image under inspection. Both report
-strong results---but on aligned, centered face crops (CelebA-HQ, LFW), under
+strong results, but on aligned, centered face crops (CelebA-HQ, LFW), under
 distortion pools restricted to compression, noise, blur, and color changes.
 
 This evaluation setting hides two structural problems. First, landmark
 coordinates are expressed in a coordinate frame, and every benign operation
-that moves that frame---a crop, a rotation, platform padding, an
-aspect-ratio conversion---displaces the re-detected landmarks without
+that moves that frame (a crop, a rotation, platform padding, an
+aspect-ratio conversion) displaces the re-detected landmarks without
 touching a single facial pixel. Second, the setting assumes the verifier is
 handed the exact crop the mark was embedded in; in deployment the crop must
 be re-derived by a face detector from a full-scope photograph, and that
@@ -111,8 +111,8 @@ false-alarm surface (Sec.~\ref{sec:binding}).
 
 Deep-learning image watermarking trains an encoder/decoder pair to hide a
 payload that survives a differentiable distortion pool. Most schemes embed a
-\emph{multi-bit} message---a bitstring of a few dozen to a hundred bits,
-decoded bit-for-bit---and are applied \emph{post-hoc} to already-generated
+\emph{multi-bit} message (a bitstring of a few dozen to a hundred bits,
+decoded bit-for-bit) and are applied \emph{post-hoc} to already-generated
 images for source tracing; VideoSeal~\cite{videoseal},
 TrustMark~\cite{trustmark}, and PixelSeal~\cite{pixelseal} are recent strong
 exemplars, with VideoSeal and PixelSeal further extending to video through
@@ -120,7 +120,7 @@ temporal watermark propagation. LatentSeal~\cite{latentseal} instead embeds a
 high-dimensional \emph{real-valued} vector: a $256$-D autoencoded text
 representation on the unit sphere, robust to valuemetric and geometric
 edits, whose payload channel carries enough information for a semantic
-statement---which is what lets us reuse it to carry a projected face
+statement, which is what lets us reuse it to carry a projected face
 identity (Sec.~\ref{sec:binding}).
 
 A second line makes the payload itself \emph{semantic}, so forgery is
@@ -128,7 +128,7 @@ detected by a mismatch between the recovered statement and the image
 content. SWIFT~\cite{swift} embeds a semantic descriptor and flags regions
 whose content contradicts it; FaceSigns~\cite{facesigns} binds a face
 template so a swapped face breaks the mark. Our binding protocol belongs to
-this family---the payload asserts \emph{who} is in the image---but, unlike
+this family (the payload asserts \emph{who} is in the image) but, unlike
 landmark-referenced schemes, it does not anchor that assertion to a
 coordinate frame that benign edits can move (Sec.~\ref{sec:lgw}).
 
@@ -150,8 +150,8 @@ decision statistic is a distance between an embedded landmark configuration
 and a re-detected one.
 
 The consequence is immediate: any operation that changes the coordinate
-frame---crop, rotation, padding, aspect-ratio conversion, or merely
-re-deriving the face crop with a different detector margin---displaces the
+frame (crop, rotation, padding, aspect-ratio conversion, or merely
+re-deriving the face crop with a different detector margin) displaces the
 re-detected landmarks relative to the embedded template \emph{without
 altering a single facial pixel}. The decision statistic therefore cannot
 separate ``landmarks moved because the face was manipulated'' from
@@ -183,7 +183,7 @@ Every experiment requiring a genuine face swap uses one of five generators:
 InsightFace \texttt{inswapper}~\cite{insightface}, SimSwap~\cite{simswap},
 InfoSwap~\cite{infoswap}, UniFace~\cite{uniface}, and
 StarGAN-v2~\cite{stargan-v2}. These are exactly the baselines LampMark and
-LIDMark evaluate against themselves---not a set we selected.
+LIDMark evaluate against themselves, not a set we selected.
 
 \section{Landmark Verification Fails Under Realistic Conditions}
 \label{sec:lgw}
@@ -229,7 +229,7 @@ Lane & Transform & $\aed$ (px) & Flag rate \\
 move landmarks $5$--$20$~px and are flagged as tampered on
 $\sim\!100\%$ of \emph{authentic} images, whereas genuine face swaps
 across five generators move landmarks only $1.2$--$3.0$~px and are
-flagged on $0.6$--$29.7\%$---i.e.\ the verifier misses $70.3$--$99.4\%$
+flagged on $0.6$--$29.7\%$, i.e.\ the verifier misses $70.3$--$99.4\%$
 of real swaps at its published threshold, depending on generator.}
 \label{tab:lgw-exp2}
 \end{table}
@@ -237,14 +237,14 @@ of real swaps at its published threshold, depending on generator.}
 The result is an inversion of the intended behaviour, and it holds across
 generators. A genuine face swap preserves pose and expression by design
 (to varying degrees), so it displaces landmarks by only $1.2$--$3.0$~px
-on average---\emph{below} the $3.24$~px threshold for every generator
+on average, \emph{below} the $3.24$~px threshold for every generator
 tested, and below almost every benign geometric operation. The verifier
 therefore flags benign crops, rotations, perspective warps and padding as
 tampered on close to $100\%$ of authentic images, while passing
 $70.3$--$99.4\%$ of actual face swaps as authentic. UniFace is the
 outlier: its unified reenactment-and-swapping design moves landmarks
 measurably more than a pure identity swap ($2.97$~px vs.\ $1.2$--$1.9$~px
-for the other four), giving it the highest flag rate ($29.7\%$)---yet a
+for the other four), giving it the highest flag rate ($29.7\%$), yet a
 majority of its swaps still pass. Quantitatively, the separability of the
 decision statistic between swapped and benign images collapses from
 \begin{equation}
@@ -257,7 +257,7 @@ for \texttt{inswapper}, and the same collapse to chance holds for every
 other generator (paper-world $0.83$--$0.93$ $\rightarrow$ real-world
 $0.45$--$0.56$), once realistic geometric operations are admitted to the
 negative class. The statistic answers ``this is not the original version of
-the image,'' not ``the face was altered''---a distinction the reported
+the image,'' not ``the face was altered,'' a distinction the reported
 payload bit-error rate never tests.
 
 \subsection{A landmark match does not entail the same identity}
@@ -271,7 +271,7 @@ the original face and the face in the image under test, thresholded at
 $\tau{=}0.226$ (FAR $0.1\%$ over $1{,}991{,}010$ impostor pairs from the
 same gallery). We also grant the verifier a best-case \emph{realigning}
 variant: $\aed$ after the optimal similarity transform (Umeyama) between
-template and re-detected landmarks---the strongest form of the ``just
+template and re-detected landmarks, the strongest form of the ``just
 realign before verifying'' fix, which neither released method implements.
 
 \begin{table}[t]
@@ -301,7 +301,7 @@ Condition & $\aed$ & Flag & $\aed$ & Flag & cos-id & Id.\ chg. \\
 (InfoSwap $1{,}935$). The ordering is completely inverted: every
 generator's swap displaces landmarks less than every benign edit, while
 identity separates the two groups the opposite way. Realignment does not
-rescue the verifier---the optimal similarity transform absorbs the swaps'
+rescue the verifier: the optimal similarity transform absorbs the swaps'
 displacement for all five generators ($0.2$--$3.5\%$ detection) while
 still false-alarming on $58.8\%$ of aspect-ratio conversions, whose
 anisotropic stretch a similarity transform cannot absorb.}
@@ -316,7 +316,7 @@ $0.036$--$0.336$ against $0.932$--$0.992$ for edits that touch no face
 pixel). The verifier ranks all five swaps as more authentic than any of the
 benign edits it flags.
 
-Realignment---the obvious repair---makes this worse for every generator.
+Realignment, the obvious repair, makes this worse for every generator.
 The optimal similarity transform absorbs the swaps' residual displacement
 down to a $0.2$--$3.5\%$ detection rate, and still false-alarms on $58.8\%$
 of aspect-ratio conversions. That displacement was never geometric, so
@@ -336,8 +336,8 @@ The coordinate frame is not the only unexamined dependency. The verifier
 compares against landmarks from an off-the-shelf detector, and therefore
 inherits that detector's noise. We isolate it by holding the frame fixed
 (every transform in Table~\ref{tab:lgw-detrob} is frame-preserving, so any
-displacement is pure detector jitter) and measuring FAN-68---\emph{the
-detector LIDMark itself builds its template from}---against a $106$-point
+displacement is pure detector jitter) and measuring FAN-68 (\emph{the
+detector LIDMark itself builds its template from}) against a $106$-point
 alternative over $1{,}000$ CelebA faces.
 
 \begin{table}[t]
@@ -371,7 +371,7 @@ compression, and the statistic degrades sharply with face scale: at an
 effective $48$~px face it already flags $15.2\%$ of authentic faces, and at
 $32$~px, $78.3\%$. Face scale is not a corner case. Over the $196{,}106$
 ground-truth faces of WIDER FACE~\cite{widerface}, the median face is
-$20$~px tall and $95\%$ are smaller than $128$~px---the \emph{minimum}
+$20$~px tall and $95\%$ are smaller than $128$~px, the \emph{minimum}
 resolution either method operates at; even taking only the largest face
 per image, the median is $108$~px and $57\%$ fall below $128$~px. The
 regime these verifiers are built for describes at most a twentieth of faces
@@ -385,7 +385,7 @@ from a full-scope photograph. On single-face COCO~\cite{coco} images
 ($n{=}447$) two structural facts compound. The face occupies a \emph{median
 of $2.5\%$} of the image area (90th percentile $12.9\%$), so a face-crop
 watermark protects a small fraction of the asset; and the frame it depends
-on cannot be reliably reconstructed---JPEG $q{=}50$ alone displaces the
+on cannot be reliably reconstructed: JPEG $q{=}50$ alone displaces the
 re-derived crop frame by $3.03$~px on average and pushes $28\%$ of
 \emph{authentic, unedited} images past the tamper threshold, with a further
 $5.8\%$ outright detector failures. At $q{=}30$ this reaches $35.9\%$, and
@@ -425,10 +425,10 @@ projected embedding of the face re-extracted at verification time
   \draw[-{Latex}] (zhat) -- (zvis);
 \end{tikzpicture}
 \caption{Both protocols score the same extracted payload $\hat z$.
-\textbf{Fragile} checks it against what was stored at embed time -- a
+\textbf{Fragile} checks it against what was stored at embed time: a
 local swap barely moves a whole-image mark, so it stays high and fragile
 misses the swap. \textbf{Binding} checks it against the identity of
-whoever is in the image \emph{now} -- after a swap this diverges, and
+whoever is in the image \emph{now}; after a swap this diverges, and
 binding catches it.}
 \label{fig:protocols}
 \end{figure}
@@ -436,8 +436,8 @@ binding catches it.}
 \subsection{The regimes invert; only binding survives full scope}
 \label{sec:binding-regime}
 
-The two protocols invert across regimes. On aligned crops---where the face
-is essentially the whole image---the fragile protocol works
+The two protocols invert across regimes. On aligned crops, where the face
+is essentially the whole image, the fragile protocol works
 ($\mathrm{AUC}=0.999$), because the swap destroys the mark. On full-scope
 images the localized swap rewrites only $\sim\!2.5\%$ of the pixels, the
 whole-image mark \emph{survives}, and fragile separability falls to
@@ -445,7 +445,7 @@ $\mathrm{AUC}=0.556$. The binding protocol holds at
 $\mathrm{AUC}\approx 1.0$ in both regimes. Fragile-style detection only
 ever worked because laboratory crops made the face the whole image; at full
 scope, detection must come from binding a robust mark to the visible
-identity---precisely what a landmark-payload method cannot do once its
+identity, precisely what a landmark-payload method cannot do once its
 coordinate frame is lost.
 
 We note in passing that the choice of $512\!\to\!256$ projection (PCA,
@@ -459,7 +459,7 @@ is a re-identification consideration rather than a detection one.
 
 The binding protocol reads the identity of the \emph{visible} face, so it is
 exposed to benign perturbations that shift that face's embedding without any
-forgery---a cost the fragile protocol does not pay. Table~\ref{tab:lgw-protb}
+forgery, a cost the fragile protocol does not pay. Table~\ref{tab:lgw-protb}
 reports, at a threshold calibrated to $1\%$ false-alarm rate on clean genuine
 images, the benign false-alarm rate (FAR) of both protocols on full-scope
 images, together with the swap miss rate for all five generators.
@@ -500,32 +500,32 @@ transforms, with heavy blur and aggressive JPEG as named limitations.}
 \end{table}
 
 The fragile protocol's miss rate is uniformly catastrophic
-($97.49$--$98.85\%$)---this is not a property of \texttt{inswapper}
-specifically---while the binding protocol misses $\le\!0.94\%$ for four of
+($97.49$--$98.85\%$), a failure not specific to \texttt{inswapper},
+while the binding protocol misses $\le\!0.94\%$ for four of
 five. Its benign FAR is single-digit under most platform-realistic
 transforms, with two bounded weak spots: heavy blur (radius 2, $39.4\%$)
 and aggressive JPEG ($q{=}50$, $5.8\%$), where the visible face's embedding
 drifts enough to trip the calibrated threshold.
 
 Two generator-specific results warrant explanation rather than being left
-as unexplained outliers. InfoSwap's own face detector---a bundled MTCNN
+as unexplained outliers. InfoSwap's own face detector (a bundled MTCNN
 implementation, distinct from the InsightFace detector used to build the
-dataset---accepts a smaller fraction of full-scope photographs than the
+dataset) accepts a smaller fraction of full-scope photographs than the
 dataset's $64$~px minimum face size alone would predict, capping its scored
 sample at $693$ pairs; those pairs show no quality degradation, with miss
 rates in line with the other four. UniFace's $50.39\%$ binding miss rate,
 by contrast, is not a coverage problem: on a comparable full-scope UniFace
 sample ($n{=}1{,}943$ matched pairs) the median ArcFace cosine between the
 original and swapped face is $0.742$, with $97.3\%$ of swaps above the
-identity-change threshold---deep in genuine-match territory, not impostor level---meaning most of these
+identity-change threshold (deep in genuine-match territory, not impostor level), meaning most of these
 swaps do not change the visible identity in the first place once UniFace
 runs outside the curated, aligned crops it was evaluated on. This is a
 limitation of the generator, not of the binding protocol, which by
 construction cannot flag an identity that was never actually replaced.
 
 Finally, the calibration choice is not neutral. If the threshold is instead
-set on a pool of clean images \emph{and} common benign transforms---so that
-aggressive JPEG is no longer flagged---the fragile protocol's miss rate
+set on a pool of clean images \emph{and} common benign transforms, so that
+aggressive JPEG is no longer flagged, the fragile protocol's miss rate
 remains $97.8$--$99.0\%$ across all five generators: its scores for a
 genuine swap and for a heavily compressed authentic image occupy the same
 range, so no threshold that tolerates one can reject the other. The binding
@@ -544,7 +544,7 @@ worse than uninformative under realistic geometry: they flag benign crops
 and pass real swaps, giving chance-level separability
 (Eq.~\ref{eq:lgw-auc}). (ii)~The verifier inherits its landmark detector's
 noise: LIDMark's own FAN-68 spends half the tamper budget on ordinary JPEG
-and flags $78\%$ of authentic $32$~px faces---while $95\%$ of faces in the
+and flags $78\%$ of authentic $32$~px faces, while $95\%$ of faces in the
 wild are smaller than the $128$~px minimum these methods operate at.
 (iii)~They cannot reach their assumed operating point in deployment, where
 ordinary JPEG shifts the detector-derived crop frame past threshold on a
@@ -565,7 +565,7 @@ image with a robust identity-bearing payload, letting detection come from
 identity binding rather than watermark fragility. A remaining threat is
 full-image regeneration, which removes pixel-level watermarks by passing the
 image through a generative model~\cite{zhao2024regeneration}; our whole-image
-mark withstands the \emph{localized} edits a face swap performs---it rewrites
+mark withstands the \emph{localized} edits a face swap performs, which rewrite
 only a few percent of pixels. Even so, removal is not free: dedicated attacks
 and editing pipelines leave statistical artifacts that a watermark-removal
 detector can flag~\cite{evennou2026forensiccost}, so forensic traceability may
