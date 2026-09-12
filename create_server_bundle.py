@@ -46,6 +46,11 @@ from pathlib import Path
 
 RESULTS_DIR = Path("./results")
 BUNDLE_ZIP  = Path("./server_bundle.zip")
+# Repo-root source files that must be bundled regardless of the cwd this script
+# is invoked from (e.g. a full-scope workdir like coco_fullscope/). RESULTS_DIR
+# stays cwd-relative on purpose: the bundle should package the CURRENT workdir's
+# results/, not the repo root's.
+REPO_ROOT   = Path(__file__).resolve().parent
 
 SERVER_ATTACK_PY = textwrap.dedent("""\
 \"\"\"
@@ -1148,8 +1153,8 @@ def create_bundle() -> None:
         RESULTS_DIR / "run_config.json",
         RESULTS_DIR / "watermarked_images",
         RESULTS_DIR / "gallery_images",
-        Path("feature_extractors.py"),
-        Path("projections.py"),
+        REPO_ROOT / "feature_extractors.py",
+        REPO_ROOT / "projections.py",
     ]
     missing = [str(p) for p in needed if not p.exists()]
     if missing:
@@ -1178,8 +1183,8 @@ def create_bundle() -> None:
             zf.write(RESULTS_DIR / fname, fname)
 
         # Repo modules needed to unpickle projection.pkl / re-run the extractor
-        zf.write(Path("feature_extractors.py"), "feature_extractors.py")
-        zf.write(Path("projections.py"),        "projections.py")
+        zf.write(REPO_ROOT / "feature_extractors.py", "feature_extractors.py")
+        zf.write(REPO_ROOT / "projections.py",        "projections.py")
 
         # Scripts
         zf.writestr("server_attack.py",        SERVER_ATTACK_PY)
