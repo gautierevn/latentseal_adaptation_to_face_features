@@ -109,14 +109,20 @@ false-alarm surface (Sec.~\ref{sec:binding}).
 \section{Related Work}
 \label{sec:related}
 
-Neural image watermarking hides a payload that survives a differentiable
-distortion pool by training an encoder/decoder pair end-to-end.
-LatentSeal~\cite{latentseal} embeds a 256-D autoencoded text vector and is
-robust to valuemetric and geometric edits; we reuse its payload channel to
-carry a projected face identity (Sec.~\ref{sec:binding}).
-VideoSeal~\cite{videoseal} extends the paradigm to video through temporal
-watermark propagation---converting any image watermarker into an efficient
-video one---and releases a strong open image model.
+Deep-learning image watermarking trains an encoder/decoder pair to hide a
+payload that survives a differentiable distortion pool. Most schemes embed a
+\emph{multi-bit} message---a bitstring of a few dozen to a hundred bits,
+decoded bit-for-bit---and are applied \emph{post-hoc} to already-generated
+images for source tracing (e.g.\ StegaStamp's $100$-bit
+hyperlink~\cite{stegastamp}). LatentSeal~\cite{latentseal} instead embeds a
+high-dimensional \emph{real-valued} vector: a $256$-D autoencoded text
+representation on the unit sphere, robust to valuemetric and geometric
+edits. Its payload channel carries enough information for a semantic
+statement, which is what lets us reuse it to carry a projected face identity
+(Sec.~\ref{sec:binding}). VideoSeal~\cite{videoseal} extends the paradigm to
+video through temporal watermark propagation---converting any image
+watermarker into an efficient video one---and releases a strong open image
+model.
 
 A second line makes the payload itself \emph{semantic}, so forgery is
 detected by a mismatch between the recovered statement and the image
