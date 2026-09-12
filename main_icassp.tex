@@ -113,16 +113,15 @@ Deep-learning image watermarking trains an encoder/decoder pair to hide a
 payload that survives a differentiable distortion pool. Most schemes embed a
 \emph{multi-bit} message---a bitstring of a few dozen to a hundred bits,
 decoded bit-for-bit---and are applied \emph{post-hoc} to already-generated
-images for source tracing (e.g.\ StegaStamp's $100$-bit
-hyperlink~\cite{stegastamp}). LatentSeal~\cite{latentseal} instead embeds a
+images for source tracing; VideoSeal~\cite{videoseal},
+TrustMark~\cite{trustmark}, and PixelSeal~\cite{pixelseal} are recent strong
+exemplars, with VideoSeal and PixelSeal further extending to video through
+temporal watermark propagation. LatentSeal~\cite{latentseal} instead embeds a
 high-dimensional \emph{real-valued} vector: a $256$-D autoencoded text
 representation on the unit sphere, robust to valuemetric and geometric
-edits. Its payload channel carries enough information for a semantic
-statement, which is what lets us reuse it to carry a projected face identity
-(Sec.~\ref{sec:binding}). VideoSeal~\cite{videoseal} extends the paradigm to
-video through temporal watermark propagation---converting any image
-watermarker into an efficient video one---and releases a strong open image
-model.
+edits, whose payload channel carries enough information for a semantic
+statement---which is what lets us reuse it to carry a projected face
+identity (Sec.~\ref{sec:binding}).
 
 A second line makes the payload itself \emph{semantic}, so forgery is
 detected by a mismatch between the recovered statement and the image
