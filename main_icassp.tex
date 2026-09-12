@@ -561,8 +561,10 @@ identity binding rather than watermark fragility. A remaining threat is
 full-image regeneration, which removes pixel-level watermarks by passing the
 image through a generative model~\cite{zhao2024regeneration}; our whole-image
 mark withstands the \emph{localized} edits a face swap performs---it rewrites
-only a few percent of pixels---but whether identity binding survives
-full-image resynthesis is left to future work.
+only a few percent of pixels. Even so, removal is not free: dedicated attacks
+and editing pipelines leave statistical artifacts that a watermark-removal
+detector can flag~\cite{evennou2026forensiccost}, so forensic traceability may
+survive where the payload does not.
 
 % References
 % -------------------------------------------------------------------------
