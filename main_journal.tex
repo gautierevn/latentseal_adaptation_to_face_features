@@ -766,9 +766,10 @@ predict, capping its scored sample at $693$ pairs; the pairs that
 \emph{are} scored show no quality degradation (miss rates in line with
 the other four generators). UniFace's $50.39\%$
 binding miss rate, by contrast, is not a coverage problem: a companion
-diagnostic check on a comparable full-scope UniFace sample finds a median
-ArcFace cosine between the original and swapped face deep in genuine-match
-territory, not impostor level---meaning most of these swaps do not change
+diagnostic check on a comparable full-scope UniFace sample
+($n{=}1{,}943$ matched pairs) finds a median ArcFace cosine of $0.742$
+between the original and swapped face, with $97.3\%$ of swaps above the
+identity-change threshold---deep in genuine-match territory, not impostor level---meaning most of these swaps do not change
 the visible identity in the first place once UniFace runs outside the
 curated, aligned crops it was evaluated on. This is a limitation of the
 generator, not of the binding protocol, which by construction cannot flag
