@@ -106,6 +106,27 @@ the face visible at verification time is the only protocol among those
 tested that detects swaps at full scope, and we chart its benign
 false-alarm surface (Sec.~\ref{sec:binding}).
 
+\section{Related Work}
+\label{sec:related}
+
+Neural image watermarking hides a payload that survives a differentiable
+distortion pool by training an encoder/decoder pair end-to-end.
+LatentSeal~\cite{latentseal} embeds a 256-D autoencoded text vector and is
+robust to valuemetric and geometric edits; we reuse its payload channel to
+carry a projected face identity (Sec.~\ref{sec:binding}).
+VideoSeal~\cite{videoseal} extends the paradigm to video through temporal
+watermark propagation---converting any image watermarker into an efficient
+video one---and releases a strong open image model.
+
+A second line makes the payload itself \emph{semantic}, so forgery is
+detected by a mismatch between the recovered statement and the image
+content. SWIFT~\cite{swift} embeds a semantic descriptor and flags regions
+whose content contradicts it; FaceSigns~\cite{facesigns} binds a face
+template so a swapped face breaks the mark. Our binding protocol belongs to
+this family---the payload asserts \emph{who} is in the image---but, unlike
+landmark-referenced schemes, it does not anchor that assertion to a
+coordinate frame that benign edits can move (Sec.~\ref{sec:lgw}).
+
 \section{Landmark-Referenced Watermarks}
 \label{sec:background}
 
@@ -536,8 +557,12 @@ The prescription for proactive face forensics follows directly: evaluate on
 full-scope images, not centered crops; do not anchor the payload to a
 coordinate frame the verifier cannot reconstruct; and watermark the whole
 image with a robust identity-bearing payload, letting detection come from
-identity binding rather than watermark fragility. Extending the attack
-set to diffusion-based regeneration is left to the camera-ready.
+identity binding rather than watermark fragility. A remaining threat is
+full-image regeneration, which removes pixel-level watermarks by passing the
+image through a generative model~\cite{zhao2024regeneration}; our whole-image
+mark withstands the \emph{localized} edits a face swap performs---it rewrites
+only a few percent of pixels---but whether identity binding survives
+full-image resynthesis is left to future work.
 
 % References
 % -------------------------------------------------------------------------
